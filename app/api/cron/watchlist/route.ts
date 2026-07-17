@@ -3,12 +3,16 @@ import { assertCronAuth } from "@/lib/cron-auth";
 import { fetchFundedCompanies } from "@/lib/notion";
 import { getSupabase } from "@/lib/supabase";
 
+export const maxDuration = 60;
+
 async function handle(req: NextRequest) {
   const unauthorized = assertCronAuth(req);
   if (unauthorized) return unauthorized;
 
+  const started = Date.now();
+
   try {
-    const companies = await fetchFundedCompanies();
+    const { companies, pages_fetched, pages_failed } = await fetchFundedCompanies();
     const supabase = getSupabase();
 
     const { data: existing } = await supabase
@@ -37,13 +41,28 @@ async function handle(req: NextRequest) {
       .select("id", { count: "exact", head: true })
       .eq("active", true);
 
+    const cutoff = new Date();
+    cutoff.setDate(cutoff.getDate() - 45);
+    const cutoffStr = cutoff.toISOString().slice(0, 10);
+    const recent_in_sync = companies.filter(
+      (c) => c.funded_date && c.funded_date >= cutoffStr
+    ).length;
+
     return NextResponse.json({
+      ok: true,
       fetched: companies.length,
       upserted,
       active: active ?? 0,
+      recent_in_sync,
+      pages_fetched,
+      pages_failed,
+      duration_ms: Date.now() - started,
     });
   } catch (e) {
-    return NextResponse.json({ ok: false, error: String(e) }, { status: 200 });
+    return NextResponse.json(
+      { ok: false, error: String(e), duration_ms: Date.now() - started },
+      { status: 200 }
+    );
   }
 }
 

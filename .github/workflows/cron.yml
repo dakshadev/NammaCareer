@@ -13,16 +13,16 @@ jobs:
     steps:
       - name: Run email + process crons
         env:
-          APP: ${{ secrets.APP }}
+          APP_URL: ${{ secrets.APP_URL }}
           CRON_SECRET: ${{ secrets.CRON_SECRET }}
         run: |
           set -euo pipefail
           AUTH="Authorization: Bearer ${CRON_SECRET}"
 
-          curl -fsS -H "$AUTH" "${APP}/api/cron/email"
+          curl --max-time 90 -fsS -H "$AUTH" "${APP_URL}/api/cron/email"
 
           for i in 1 2 3 4 5; do
-            curl -fsS -H "$AUTH" "${APP}/api/cron/process"
+            curl --max-time 90 -fsS -H "$AUTH" "${APP_URL}/api/cron/process"
           done
 
   daily:
@@ -31,11 +31,11 @@ jobs:
     steps:
       - name: Run watchlist + search crons
         env:
-          APP: ${{ secrets.APP }}
+          APP_URL: ${{ secrets.APP_URL }}
           CRON_SECRET: ${{ secrets.CRON_SECRET }}
         run: |
           set -euo pipefail
           AUTH="Authorization: Bearer ${CRON_SECRET}"
 
-          curl -fsS -H "$AUTH" "${APP}/api/cron/watchlist"
-          curl -fsS -H "$AUTH" "${APP}/api/cron/search"
+          curl --max-time 90 -fsS -H "$AUTH" "${APP_URL}/api/cron/watchlist" || echo "watchlist failed"
+          curl --max-time 90 -fsS -H "$AUTH" "${APP_URL}/api/cron/search"

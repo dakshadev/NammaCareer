@@ -4,6 +4,7 @@ import { getSupabase } from "@/lib/supabase";
 
 const PAGE_ID = "303101b874824f4c91fae9fc8ce6d450";
 const WEEKLY_UPDATES_TITLE = "Weekly Funding Updates";
+const MAX_WEEKLY_PAGES = 8;
 
 export function isNotionConfigured(): boolean {
   return true;
@@ -14,6 +15,12 @@ export type NotionCompany = {
   company: string;
   funded_date: string | null;
   funding_round: string | null;
+};
+
+export type FetchFundedResult = {
+  companies: NotionCompany[];
+  pages_fetched: number;
+  pages_failed: number;
 };
 
 type SchemaProp = { name: string; type: string };
@@ -53,6 +60,17 @@ function dateFromNotionProperty(value: unknown): string | null {
     }
   }
   return null;
+}
+
+/** Sort key from weekly page titles like "W2 Q2 2027" or "W1 Q4 FY24". */
+export function parseWeekTitleSortKey(title: string): number {
+  const m = title.match(/W(\d+)\s+Q(\d+)\s+(?:FY)?(\d{2,4})/i);
+  if (!m) return 0;
+  let year = parseInt(m[3], 10);
+  if (year < 100) year += 2000;
+  const quarter = parseInt(m[2], 10);
+  const week = parseInt(m[1], 10);
+  return year * 1000 + quarter * 100 + week;
 }
 
 function fuzzyPick(schema: Record<string, SchemaProp>, patterns: RegExp[]): string | null {
@@ -124,53 +142,112 @@ async function findWeeklyUpdatesPageId(api: NotionAPI): Promise<string> {
   throw new Error("Weekly Funding Updates page not found");
 }
 
-export async function fetchFundedCompanies(): Promise<NotionCompany[]> {
-  const api = new NotionAPI();
+type WeekPageRef = { id: string; title: string; sortKey: number; position: number };
+
+export async function listWeeklyPages(api: NotionAPI): Promise<WeekPageRef[]> {
   const updatesPageId = await findWeeklyUpdatesPageId(api);
   const updatesRaw = await api.getPageRaw(updatesPageId);
   const updatesBlock = getBlockValue(updatesRaw.recordMap.block[updatesPageId]);
-  const weekPageIds = [...((updatesBlock?.content as string[]) ?? [])].reverse();
+  const weekPageIds = (updatesBlock?.content as string[]) ?? [];
 
-  const cutoff = new Date();
-  cutoff.setDate(cutoff.getDate() - 45);
-  const cutoffStr = cutoff.toISOString().slice(0, 10);
+  const weeks: WeekPageRef[] = weekPageIds.map((weekId, position) => {
+    const block = getBlockValue(updatesRaw.recordMap.block[weekId]);
+    const title =
+      textFromNotionProperty(
+        block?.properties ? (block.properties as Record<string, unknown>).title : null
+      ) ?? weekId;
+    return {
+      id: weekId,
+      title,
+      sortKey: parseWeekTitleSortKey(title),
+      position,
+    };
+  });
 
-  const companies: NotionCompany[] = [];
-  const seen = new Set<string>();
-  let stop = false;
+  // Content array is chronological (oldest first); higher position = newer week.
+  return weeks.sort((a, b) => b.position - a.position || b.sortKey - a.sortKey);
+}
 
-  for (const weekId of weekPageIds) {
-    if (stop) break;
+const PARALLEL_BATCH_SIZE = 4;
+const PAGE_FETCH_TIMEOUT_MS = 20_000;
 
-    const weekRecordMap = await api.getPage(weekId, {
+async function withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise<T> {
+  return Promise.race([
+    promise,
+    new Promise<T>((_, reject) =>
+      setTimeout(() => reject(new Error(`${label} timed out after ${ms}ms`)), ms)
+    ),
+  ]);
+}
+
+async function fetchWeekPageCompanies(api: NotionAPI, weekId: string): Promise<NotionCompany[]> {
+  const weekRecordMap = await withTimeout(
+    api.getPage(weekId, {
       fetchCollections: true,
       collectionReducerLimit: 9999,
-    });
+    }),
+    PAGE_FETCH_TIMEOUT_MS,
+    `week ${weekId}`
+  );
 
-    const collectionId = Object.keys(weekRecordMap.collection ?? {})[0];
-    if (!collectionId) continue;
+  const collectionId = Object.keys(weekRecordMap.collection ?? {})[0];
+  if (!collectionId) return [];
 
-    const schema = getCollectionSchema(weekRecordMap, collectionId);
-    const rowIds = collectCollectionRows(weekRecordMap, collectionId);
-    let weekHasRecent = false;
+  const schema = getCollectionSchema(weekRecordMap, collectionId);
+  const rowIds = collectCollectionRows(weekRecordMap, collectionId);
+  const companies: NotionCompany[] = [];
 
-    for (const rowId of rowIds) {
-      if (seen.has(rowId)) continue;
-      const block = getBlockValue(weekRecordMap.block[rowId]);
-      if (!block) continue;
-      const company = rowToCompany(rowId, block, schema);
-      if (!company) continue;
-      seen.add(rowId);
-      companies.push(company);
-      if (company.funded_date && company.funded_date >= cutoffStr) {
-        weekHasRecent = true;
-      }
-    }
-
-    if (!weekHasRecent && rowIds.length > 0) stop = true;
+  for (const rowId of rowIds) {
+    const block = getBlockValue(weekRecordMap.block[rowId]);
+    if (!block) continue;
+    const company = rowToCompany(rowId, block, schema);
+    if (company) companies.push(company);
   }
 
   return companies;
+}
+
+export async function fetchFundedCompanies(): Promise<FetchFundedResult> {
+  const api = new NotionAPI();
+  const newestWeeks = (await listWeeklyPages(api)).slice(0, MAX_WEEKLY_PAGES);
+
+  const settled: PromiseSettledResult<NotionCompany[]>[] = [];
+  for (let i = 0; i < newestWeeks.length; i += PARALLEL_BATCH_SIZE) {
+    const batch = newestWeeks.slice(i, i + PARALLEL_BATCH_SIZE);
+    const batchResults = await Promise.allSettled(
+      batch.map((week) => fetchWeekPageCompanies(api, week.id))
+    );
+    settled.push(...batchResults);
+  }
+
+  const companies: NotionCompany[] = [];
+  const seen = new Set<string>();
+  let pages_failed = 0;
+
+  for (let i = 0; i < settled.length; i++) {
+    const result = settled[i];
+    const week = newestWeeks[i];
+    if (result.status === "rejected") {
+      pages_failed++;
+      console.warn(
+        "Notion week page fetch failed",
+        { weekId: week.id, title: week.title },
+        result.reason
+      );
+      continue;
+    }
+    for (const company of result.value) {
+      if (seen.has(company.notion_page_id)) continue;
+      seen.add(company.notion_page_id);
+      companies.push(company);
+    }
+  }
+
+  return {
+    companies,
+    pages_fetched: newestWeeks.length - pages_failed,
+    pages_failed,
+  };
 }
 
 export async function addManualWatchlistCompany(input: {
