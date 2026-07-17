@@ -1,39 +1,29 @@
 /**
- * Seed demo jobs for NammaCareer.
- * Usage: npx tsx scripts/seed.ts
- * Loads NEXT_PUBLIC_SUPABASE_URL + SUPABASE_SERVICE_ROLE_KEY from .env.local
+ * Seed demo data for NammaCareer (idempotent).
+ *
+ * Local:
+ *   npx tsx scripts/seed.ts
+ *
+ * Production (env vars from Vercel — no .env.local):
+ *   npx vercel env pull .env.production.local --environment=production
+ *   npx tsx scripts/seed.ts --env-file .env.production.local
+ *
+ * Or with exported vars:
+ *   $env:NEXT_PUBLIC_SUPABASE_URL="..."; $env:SUPABASE_SERVICE_ROLE_KEY="..."; npx tsx scripts/seed.ts --prod
+ *
+ * Unseed:
+ *   npx tsx scripts/unseed.ts [--env-file .env.production.local | --prod]
  */
 import { createHash } from "crypto";
 import { createClient } from "@supabase/supabase-js";
-import { readFileSync } from "fs";
-import { resolve } from "path";
+import { clearSeedData, loadEnvFromArgs, SEED_TAG } from "./seed-lib";
 
-function loadEnv() {
-  const path = resolve(process.cwd(), ".env.local");
-  const text = readFileSync(path, "utf8");
-  for (const line of text.split("\n")) {
-    const trimmed = line.trim();
-    if (!trimmed || trimmed.startsWith("#")) continue;
-    const eq = trimmed.indexOf("=");
-    if (eq < 0) continue;
-    const key = trimmed.slice(0, eq).trim();
-    let val = trimmed.slice(eq + 1).trim();
-    if (
-      (val.startsWith('"') && val.endsWith('"')) ||
-      (val.startsWith("'") && val.endsWith("'"))
-    ) {
-      val = val.slice(1, -1);
-    }
-    if (!process.env[key]) process.env[key] = val;
-  }
-}
-
-loadEnv();
+loadEnvFromArgs();
 
 const url = process.env.NEXT_PUBLIC_SUPABASE_URL!;
 const key = process.env.SUPABASE_SERVICE_ROLE_KEY!;
 if (!url || !key) {
-  console.error("Missing Supabase env vars");
+  console.error("Missing NEXT_PUBLIC_SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY");
   process.exit(1);
 }
 
@@ -74,6 +64,7 @@ const jobs = [
     eligibility_notes: "CGPA and branch criteria satisfied.",
     flags: [],
     status: "in_review",
+    notes: SEED_TAG,
     raw_content: "SEED: Kruti AI internship email body",
   },
   {
@@ -100,6 +91,7 @@ const jobs = [
     eligibility_notes: "No hard CGPA cutoff stated.",
     flags: [],
     status: "in_review",
+    notes: SEED_TAG,
     raw_content: "SEED: Sarvam watchlist hit",
   },
   {
@@ -126,6 +118,7 @@ const jobs = [
     eligibility_notes: "Broad eligibility.",
     flags: ["deadline in 2 days"],
     status: "in_review",
+    notes: SEED_TAG,
     raw_content: "SEED: Fractal search result",
   },
   {
@@ -152,6 +145,7 @@ const jobs = [
     eligibility_notes: "Requires CGPA 8.5+; profile below cutoff.",
     flags: ["requires 8.5+ CGPA"],
     status: "in_review",
+    notes: SEED_TAG,
     raw_content: "SEED: Quantiphi manual paste",
   },
   {
@@ -168,6 +162,7 @@ const jobs = [
     eligibility_notes: "Eligible",
     flags: [],
     status: "approved",
+    notes: SEED_TAG,
     jd_summary: "Backend internship on consumer fintech services.",
     raw_content: "SEED approved",
   },
@@ -185,6 +180,7 @@ const jobs = [
     eligibility_notes: "Eligible",
     flags: [],
     status: "approved",
+    notes: SEED_TAG,
     jd_summary: "Product internship supporting payments growth experiments.",
     raw_content: "SEED approved 2",
   },
@@ -203,12 +199,13 @@ const jobs = [
     flags: [],
     status: "applied",
     applied_at: new Date().toISOString(),
+    notes: SEED_TAG,
     jd_summary: "Analytics internship for seller growth metrics.",
     raw_content: "SEED applied",
   },
   {
     source: "email",
-    source_ref: "seed-applied-zoom",
+    source_ref: "seed-applied-zoho",
     company: "Zoho",
     role: "ML Intern",
     location: "Chennai / Remote",
@@ -221,6 +218,7 @@ const jobs = [
     flags: [],
     status: "applied",
     applied_at: new Date().toISOString(),
+    notes: SEED_TAG,
     jd_summary: "Applied ML internship across Zoho product suite.",
     raw_content: "SEED applied 2",
   },
@@ -242,12 +240,13 @@ const jobs = [
     flags: [],
     status: "interview",
     interview_at: interviewAt.toISOString(),
+    notes: SEED_TAG,
     jd_summary: "CV internship on industrial inspection models.",
     raw_content: "SEED interview",
   },
   {
     source: "search",
-    source_ref: "seed-closed-old",
+    source_ref: "seed-closed-freshworks",
     company: "Freshworks",
     role: "Software Intern",
     location: "Chennai",
@@ -259,6 +258,7 @@ const jobs = [
     eligibility_notes: "Eligible",
     flags: [],
     status: "closed",
+    notes: SEED_TAG,
     jd_summary: "Closed — timing missed.",
     raw_content: "SEED closed",
   },
@@ -269,6 +269,7 @@ const jobs = [
     role: null,
     status: "error",
     error_message: "JD document is private — paste manually",
+    notes: SEED_TAG,
     raw_content: "SEED error: private Google Doc linked in mail",
     match_score: null,
     fit_reasons: null,
@@ -279,6 +280,9 @@ const jobs = [
 ];
 
 async function main() {
+  const removed = await clearSeedData(supabase);
+  if (removed > 0) console.log(`Cleared ${removed} previous seed job(s).`);
+
   console.log(`Seeding ${jobs.length} jobs...`);
 
   for (const job of jobs) {
@@ -287,17 +291,14 @@ async function main() {
       source_url_hash: job.source_url ? hashUrl(job.source_url) : null,
     };
 
-    // Prefer upsert on source_ref when present (email-style dedupe isn't unique for all sources)
-    // Insert; if source_url_hash conflict, skip
     const { error } = await supabase.from("jobs").insert(row);
     if (error) {
-      console.warn(`Skip/fail ${job.source_ref ?? job.company}:`, error.message);
-    } else {
-      console.log(`OK ${job.source_ref ?? job.company} → ${job.status}`);
+      console.error(`FAIL ${job.source_ref ?? job.company}:`, error.message);
+      process.exit(1);
     }
+    console.log(`OK ${job.source_ref} → ${job.status}`);
   }
 
-  // Pre-seed a chat on interview job
   const { data: interviewJob } = await supabase
     .from("jobs")
     .select("id")
@@ -305,7 +306,6 @@ async function main() {
     .maybeSingle();
 
   if (interviewJob?.id) {
-    await supabase.from("chat_messages").delete().eq("job_id", interviewJob.id);
     await supabase.from("chat_messages").insert([
       {
         job_id: interviewJob.id,
@@ -319,12 +319,19 @@ async function main() {
           "Focus on your YOLOv8+TensorRT project: latency numbers, dataset choices, and failure modes. Expect questions on industrial inspection false positives and how you'd validate on-edge.",
       },
     ]);
-    console.log("Seeded chat on interview job");
+    console.log("Seeded chat on interview job (CogniTensor)");
+  }
 
-    await supabase.from("form_answers").delete().eq("job_id", interviewJob.id);
+  const { data: appliedJob } = await supabase
+    .from("jobs")
+    .select("id")
+    .eq("source_ref", "seed-applied-meesho")
+    .maybeSingle();
+
+  if (appliedJob?.id) {
     await supabase.from("form_answers").insert({
-      job_id: interviewJob.id,
-      form_url: "https://forms.gle/seed-cogni",
+      job_id: appliedJob.id,
+      form_url: "https://forms.gle/seed-meesho",
       questions: [
         {
           question: "Full name",
@@ -332,17 +339,27 @@ async function main() {
           answer: "R Daksha Subramanya",
         },
         {
-          question: "Why this role?",
+          question: "Why do you want this role?",
           type: "paragraph",
           answer:
-            "I want to apply my computer-vision project experience to real industrial inspection problems and learn production ML practices.",
+            "I want to apply my Python and SQL analytics skills to marketplace seller growth problems at Meesho, building on my data pipeline project experience.",
+        },
+        {
+          question: "CGPA",
+          type: "text",
+          answer: "9.2",
         },
       ],
     });
-    console.log("Seeded form_answers on interview job");
+    console.log("Seeded form_answers on applied job (Meesho)");
   }
 
-  console.log("Done.");
+  const { count } = await supabase
+    .from("jobs")
+    .select("*", { count: "exact", head: true })
+    .eq("notes", SEED_TAG);
+
+  console.log(`Done. Seed jobs in DB: ${count}`);
 }
 
 main().catch((e) => {

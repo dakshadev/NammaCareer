@@ -41,6 +41,7 @@ export function ReviewQueue() {
       const data = await res.json();
       if (!res.ok) throw new Error(data.error ?? "Update failed");
       await load();
+      window.dispatchEvent(new CustomEvent("nammacareer:jobs-updated"));
     } catch (e) {
       setError(String(e));
     } finally {
@@ -53,15 +54,15 @@ export function ReviewQueue() {
 
   if (loading) {
     return (
-      <div className="px-10 py-12">
+      <div className="px-4 py-8 sm:px-10 sm:py-12">
         <p className="text-ink-muted">Loading review queue…</p>
       </div>
     );
   }
 
   return (
-    <div className="px-10 py-12">
-      <h1 className="font-display text-3xl text-ink">
+    <div className="px-4 py-8 sm:px-10 sm:py-12">
+      <h1 className="font-display text-2xl text-ink sm:text-3xl">
         Review Queue — {inReview.length} job{inReview.length === 1 ? "" : "s"} waiting
       </h1>
       <p className="mt-2 text-ink-muted">

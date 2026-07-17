@@ -21,6 +21,27 @@ export function isVisionSupported(): boolean {
   return process.env.LLM_VISION_SUPPORTED === "true";
 }
 
+/** Phase 0 probe: tools/tool_calls FAIL (HTTP 502). Set true after successful retest. */
+export function isNativeToolsSupported(): boolean {
+  return process.env.LLM_NATIVE_TOOLS_SUPPORTED === "true";
+}
+
+export async function chatComplete(opts: {
+  messages: OpenAI.Chat.ChatCompletionMessageParam[];
+  temperature?: number;
+  jsonMode?: boolean;
+}): Promise<string> {
+  const llm = getClient();
+  const res = await llm.chat.completions.create({
+    model: MODEL,
+    temperature: opts.temperature ?? 0.4,
+    stream: false,
+    ...(opts.jsonMode ? { response_format: { type: "json_object" } } : {}),
+    messages: opts.messages,
+  });
+  return res.choices[0]?.message?.content ?? "";
+}
+
 export async function zodComplete<T>(opts: {
   system: string;
   user: string;

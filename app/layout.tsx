@@ -14,8 +14,14 @@ const body = DM_Sans({
 });
 
 export const metadata: Metadata = {
-  title: "NammaCareer",
+  title: {
+    default: "NammaCareer",
+    template: "%s · NammaCareer",
+  },
   description: "Personal AI career assistant",
+  icons: {
+    icon: "/icon.svg",
+  },
 };
 
 export default function RootLayout({

@@ -219,7 +219,7 @@ export default function SourcesPage() {
   }
 
   return (
-    <div className="px-10 py-12">
+    <div className="px-4 py-8 sm:px-10 sm:py-12">
       <h1 className="font-display text-3xl text-ink">Sources</h1>
       <p className="mt-3 max-w-xl text-ink-muted">
         Paste opportunities manually for the live demo. Resume powers every evaluation.

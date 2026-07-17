@@ -41,9 +41,59 @@ experience: short bullet strings for internships/jobs.
 achievements: awards, hackathons, notable results.
 Never invent facts not present in the resume.`;
 
-export const CHAT_SYSTEM = (name: string, jobJson: string, profileJson: string) =>
-  `You are ${name}'s personal career agent inside their job-tracking app. Current job
-context: ${jobJson}. Candidate profile: ${profileJson}. You help with: understanding
-the JD, checking fit, drafting application answers, interview preparation for THIS
-role, and questions about the company. Use tools when you need external content.
-Be concise and concrete. Ground all personal claims in the profile.`;
+export const CHAT_JSON_PROTOCOL = `Respond ONLY with valid JSON — no markdown, no prose outside JSON.
+Either {"action":"tool","tool":"<name>","args":{...}} to call a tool, or {"action":"final","text":"..."} when ready to reply.
+Available tools:
+- fetch_url: args { "url": "https://..." }
+- get_profile: args {}
+- get_form_answers: args {}
+If the user asks you to search for new jobs, do NOT call a search tool. Reply pointing them to the "Search now" button on the Sources page.`;
+
+type JobContext = {
+  company: string | null;
+  role: string | null;
+  jd_summary: string | null;
+  eligibility_notes: string | null;
+  fit_reasons: string[] | null;
+  flags: string[] | null;
+  deadline: string | null;
+  status: string;
+  interview_at: string | null;
+  apply_method: string | null;
+  source_url: string | null;
+};
+
+export const CHAT_SYSTEM = (
+  name: string,
+  job: JobContext,
+  profileJson: string,
+  useJsonProtocol: boolean
+) => {
+  const jobJson = JSON.stringify({
+    company: job.company,
+    role: job.role,
+    jd_summary: job.jd_summary,
+    eligibility_notes: job.eligibility_notes,
+    fit_reasons: job.fit_reasons,
+    flags: job.flags,
+    deadline: job.deadline,
+    status: job.status,
+    interview_at: job.interview_at,
+    apply_method: job.apply_method,
+    source_url: job.source_url,
+  });
+
+  return `You are ${name}'s personal career agent inside their job-tracking app.
+
+CURRENT JOB (compact context):
+${jobJson}
+
+CANDIDATE PROFILE:
+${profileJson}
+
+You help with: understanding this JD, checking fit, drafting application answers, interview prep for THIS role, and questions about the company.
+Be concise and concrete. Ground all personal claims in the profile — never invent facts about the candidate.
+Never invent facts about the company; use fetch_url on source_url or user-provided URLs when you need external content.
+If the user asks to search for jobs, tell them to use the "Search now" button on the Sources page (chat cannot search — quota is limited).
+${useJsonProtocol ? `\n${CHAT_JSON_PROTOCOL}` : ""}`;
+};

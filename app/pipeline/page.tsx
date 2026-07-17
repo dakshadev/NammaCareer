@@ -2,6 +2,9 @@ import { KanbanBoard } from "@/components/KanbanBoard";
 import { StatsStrip, type PipelineStats } from "@/components/StatsStrip";
 import { getSupabase } from "@/lib/supabase";
 import type { Job } from "@/lib/types";
+import type { Metadata } from "next";
+
+export const metadata: Metadata = { title: "Pipeline" };
 
 const PIPELINE_STATUSES = [
   "approved",
@@ -51,8 +54,8 @@ export default async function PipelinePage() {
   const { jobs, stats } = await loadPipelineData();
 
   return (
-    <div className="px-10 py-12">
-      <h1 className="font-display text-3xl text-ink">Pipeline</h1>
+    <div className="px-4 py-8 sm:px-10 sm:py-12">
+      <h1 className="font-display text-2xl text-ink sm:text-3xl">Pipeline</h1>
       <p className="mt-2 text-ink-muted">
         Track approved jobs through applied, interview, and offer stages.
       </p>
@@ -61,7 +64,13 @@ export default async function PipelinePage() {
         <StatsStrip stats={stats} />
       </div>
 
-      <KanbanBoard initialJobs={jobs} />
+      {jobs.length === 0 ? (
+        <p className="mt-8 rounded-lg border border-dashed border-ink/20 bg-white/40 px-6 py-10 text-center text-ink-muted">
+          No jobs in the pipeline yet — approve opportunities from Review.
+        </p>
+      ) : (
+        <KanbanBoard initialJobs={jobs} />
+      )}
     </div>
   );
 }

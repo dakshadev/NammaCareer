@@ -118,4 +118,16 @@ export const LlmPing = z.object({
   ping: z.string(),
 });
 
+export const ChatAction = z.discriminatedUnion("action", [
+  z.object({
+    action: z.literal("tool"),
+    tool: z.enum(["fetch_url", "get_profile", "get_form_answers"]),
+    args: z.record(z.unknown()).default({}),
+  }),
+  z.object({
+    action: z.literal("final"),
+    text: z.string(),
+  }),
+]);
+
 export type ResumeParsedType = z.infer<typeof ResumeParsed>;

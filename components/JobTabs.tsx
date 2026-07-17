@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useCallback, useState } from "react";
 import { ApplyHelper } from "@/components/ApplyHelper";
+import { ChatPanel } from "@/components/ChatPanel";
 import { isDeadlineSoon, jobScoreClass } from "@/components/JobCard";
 import { SourceBadge } from "@/components/SourceBadge";
 import type { FormAnswersRow, Job, JobStatus } from "@/lib/types";
@@ -177,27 +178,21 @@ export function JobTabs({ job: initialJob, formAnswers, visionSupported }: Props
         </div>
       </div>
 
-      <div className="mt-8 flex gap-1 border-b border-ink/10">
-        {TABS.map((t) => {
-          const disabled = t === "Chat";
-          return (
-            <button
-              key={t}
-              type="button"
-              disabled={disabled}
-              onClick={() => !disabled && setTab(t)}
-              className={`px-4 py-2 text-sm font-medium transition ${
-                tab === t
-                  ? "border-b-2 border-accent text-accent"
-                  : disabled
-                    ? "cursor-not-allowed text-ink-muted/50"
-                    : "text-ink-muted hover:text-ink"
-              }`}
-            >
-              {t === "Chat" ? "Chat — coming in Phase 5" : t}
-            </button>
-          );
-        })}
+      <div className="mt-8 flex gap-1 overflow-x-auto border-b border-ink/10">
+        {TABS.map((t) => (
+          <button
+            key={t}
+            type="button"
+            onClick={() => setTab(t)}
+            className={`shrink-0 px-4 py-2 text-sm font-medium transition ${
+              tab === t
+                ? "border-b-2 border-accent text-accent"
+                : "text-ink-muted hover:text-ink"
+            }`}
+          >
+            {t}
+          </button>
+        ))}
       </div>
 
       {error && <p className="mt-4 text-sm text-red-700">{error}</p>}
@@ -362,6 +357,12 @@ export function JobTabs({ job: initialJob, formAnswers, visionSupported }: Props
             initialFormAnswers={latestFormAnswers}
             visionSupported={visionSupported}
           />
+        </div>
+      )}
+
+      {tab === "Chat" && (
+        <div className="mt-8 max-w-3xl">
+          <ChatPanel jobId={job.id} active={tab === "Chat"} />
         </div>
       )}
     </div>

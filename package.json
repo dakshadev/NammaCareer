@@ -8,6 +8,7 @@
     "start": "next start",
     "lint": "next lint",
     "seed": "tsx scripts/seed.ts",
+    "unseed": "tsx scripts/unseed.ts",
     "gmail-token": "tsx scripts/get-gmail-token.ts"
   },
   "dependencies": {

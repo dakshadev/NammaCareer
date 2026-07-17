@@ -3,6 +3,24 @@ import { JobTabs } from "@/components/JobTabs";
 import { isVisionSupported } from "@/lib/llm";
 import { getSupabase } from "@/lib/supabase";
 import type { FormAnswersRow, Job } from "@/lib/types";
+import type { Metadata } from "next";
+
+export async function generateMetadata({
+  params,
+}: {
+  params: { id: string };
+}): Promise<Metadata> {
+  const supabase = getSupabase();
+  const { data } = await supabase
+    .from("jobs")
+    .select("company, role")
+    .eq("id", params.id)
+    .maybeSingle();
+  if (!data) return { title: "Job" };
+  return {
+    title: `${data.company ?? "Job"} — ${data.role ?? "Detail"}`,
+  };
+}
 
 export default async function JobDetailPage({
   params,
@@ -29,7 +47,7 @@ export default async function JobDetailPage({
   if (faError) throw faError;
 
   return (
-    <div className="px-10 py-12">
+    <div className="px-4 py-8 sm:px-10 sm:py-12">
       <JobTabs
         job={job as Job}
         formAnswers={(formAnswers ?? []) as FormAnswersRow[]}
