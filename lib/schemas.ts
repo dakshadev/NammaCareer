@@ -42,14 +42,53 @@ export const Evaluation = z.object({
   flags: z.preprocess((v) => (v == null ? [] : v), z.array(z.string())),
 });
 
+export const FormQuestionItem = z.object({
+  question: z.string(),
+  type: z.string(),
+  answer: z.string(),
+});
+
 export const FormQuestions = z.object({
-  questions: z.array(
-    z.object({
-      question: z.string(),
-      type: z.string(),
-      answer: z.string(),
-    })
-  ),
+  questions: z.array(FormQuestionItem),
+});
+
+export const JobPatch = z
+  .object({
+    status: z
+      .enum([
+        "pending",
+        "approved",
+        "applied",
+        "interview",
+        "offer",
+        "closed",
+        "declined",
+      ])
+      .optional(),
+    notes: z.string().optional(),
+    interview_at: z.string().nullable().optional(),
+  })
+  .strict();
+
+export const RegenerateAnswer = z.object({
+  answer: z.string(),
+});
+
+export const ParseFormBody = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("url"), url: z.string().url() }),
+  z.object({ kind: z.literal("image"), dataUrl: z.string().min(1) }),
+  z.object({ kind: z.literal("text"), content: z.string().min(1) }),
+  z.object({
+    kind: z.literal("regenerate"),
+    question: z.string().min(1),
+    currentAnswer: z.string(),
+  }),
+]);
+
+export const FormAnswerPatch = z.object({
+  formAnswersId: z.string().uuid(),
+  questionIndex: z.number().int().min(0),
+  answer: z.string(),
 });
 
 export const ResumeParsed = z.object({

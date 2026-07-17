@@ -17,11 +17,20 @@ or ambiguous, never guess. fit_reasons: 2-4 SPECIFIC bullets referencing actual
 skills/projects, e.g. 'Their YOLOv8+TensorRT project matches the CV requirements'.
 flags: deadlines within 3 days, missing info, eligibility risks, unpaid roles.`;
 
-export const PARSE_FORM = `Extract every question from this application form (HTML JSON blob, pasted text, or
-screenshot). For each, draft an answer AS the candidate using their profile JSON.
-Short factual questions → exact answers (name, email, CGPA, phone from profile).
-Essay questions → 60-120 word first-person drafts grounded ONLY in real profile facts.
-Never invent facts. File-upload questions → type 'file', answer ''.`;
+export const PARSE_FORM = `Extract every question from this application form. The form data may arrive
+as a raw Google Forms JSON blob, a screenshot, or pasted text — extract questions
+in on-screen order from any of these. Question 'type': infer text/paragraph/mcq/
+checkbox/file/date/email. For mcq/checkbox include the options in the question
+text in [brackets] and set the answer to the best-matching option verbatim.
+For each question, draft an answer AS the candidate using their profile JSON and
+the job context (company, role, jd_summary). Short factual questions → exact
+answers (name, email, CGPA, phone from profile). Essay questions → 60-120 word
+first-person drafts grounded ONLY in real profile facts. Never invent facts.
+File-upload questions → type 'file', answer ''.`;
+
+export const REGENERATE_ANSWER = `Produce an alternative draft answer for this application form question.
+Use the same facts from the candidate profile and job context — different structure
+and emphasis, not new claims. Return JSON with a single "answer" string.`;
 
 export const PARSE_RESUME = `Extract structured resume data from the provided text.
 If a field is absent, use an empty array or reasonable empty string.

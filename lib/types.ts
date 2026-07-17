@@ -13,6 +13,20 @@ export type JobStatus =
   | "closed"
   | "error";
 
+export type FormQuestion = {
+  question: string;
+  type: string;
+  answer: string;
+};
+
+export type FormAnswersRow = {
+  id: string;
+  job_id: string;
+  created_at: string;
+  form_url: string | null;
+  questions: FormQuestion[];
+};
+
 export type Job = {
   id: string;
   created_at: string;

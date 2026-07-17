@@ -1,15 +1,40 @@
-export default function JobDetailPage({
+import { notFound } from "next/navigation";
+import { JobTabs } from "@/components/JobTabs";
+import { isVisionSupported } from "@/lib/llm";
+import { getSupabase } from "@/lib/supabase";
+import type { FormAnswersRow, Job } from "@/lib/types";
+
+export default async function JobDetailPage({
   params,
 }: {
   params: { id: string };
 }) {
+  const supabase = getSupabase();
+
+  const { data: job, error } = await supabase
+    .from("jobs")
+    .select("*")
+    .eq("id", params.id)
+    .maybeSingle();
+
+  if (error) throw error;
+  if (!job) notFound();
+
+  const { data: formAnswers, error: faError } = await supabase
+    .from("form_answers")
+    .select("*")
+    .eq("job_id", params.id)
+    .order("created_at", { ascending: false });
+
+  if (faError) throw faError;
+
   return (
     <div className="px-10 py-12">
-      <h1 className="font-display text-3xl text-ink">Job Detail</h1>
-      <p className="mt-3 text-ink-muted">Job ID: {params.id}</p>
-      <p className="mt-8 text-sm text-ink-muted">
-        Overview, Apply Helper, and Chat tabs arrive in Phases 4–5. Use Review to approve or decline.
-      </p>
+      <JobTabs
+        job={job as Job}
+        formAnswers={(formAnswers ?? []) as FormAnswersRow[]}
+        visionSupported={isVisionSupported()}
+      />
     </div>
   );
 }

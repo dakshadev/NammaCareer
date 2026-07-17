@@ -16,6 +16,11 @@ function getClient() {
 
 const strip = (s: string) => s.replace(/```json|```/g, "").trim();
 
+/** Phase 0 probe: vision/image_url FAIL (HTTP 503). Set LLM_VISION_SUPPORTED=true when retested. */
+export function isVisionSupported(): boolean {
+  return process.env.LLM_VISION_SUPPORTED === "true";
+}
+
 export async function zodComplete<T>(opts: {
   system: string;
   user: string;
@@ -38,6 +43,51 @@ export async function zodComplete<T>(opts: {
             "\nRespond ONLY with valid JSON matching the required shape. No markdown, no prose.",
         },
         { role: "user", content: opts.user + extra },
+      ],
+    });
+    return res.choices[0]?.message?.content ?? "";
+  };
+
+  let text = await ask();
+  try {
+    return opts.schema.parse(JSON.parse(strip(text)));
+  } catch (e) {
+    text = await ask(
+      `\n\nYour previous output failed validation: ${String(e).slice(0, 500)}. Return corrected JSON only.`
+    );
+    return opts.schema.parse(JSON.parse(strip(text)));
+  }
+}
+
+export async function zodCompleteWithImage<T>(opts: {
+  system: string;
+  userText: string;
+  imageDataUrl: string;
+  schema: z.ZodType<T>;
+  temperature?: number;
+}): Promise<T> {
+  const llm = getClient();
+
+  const ask = async (extra = "") => {
+    const res = await llm.chat.completions.create({
+      model: MODEL,
+      temperature: opts.temperature ?? 0.2,
+      stream: false,
+      response_format: { type: "json_object" },
+      messages: [
+        {
+          role: "system",
+          content:
+            opts.system +
+            "\nRespond ONLY with valid JSON matching the required shape. No markdown, no prose.",
+        },
+        {
+          role: "user",
+          content: [
+            { type: "text", text: opts.userText + extra },
+            { type: "image_url", image_url: { url: opts.imageDataUrl } },
+          ],
+        },
       ],
     });
     return res.choices[0]?.message?.content ?? "";

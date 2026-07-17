@@ -4,11 +4,25 @@ import Link from "next/link";
 import { SourceBadge } from "@/components/SourceBadge";
 import type { Job } from "@/lib/types";
 
-function scoreClass(score: number | null) {
+export function jobScoreClass(score: number | null) {
   if (score == null) return "bg-ink/10 text-ink-muted";
   if (score >= 75) return "bg-emerald-100 text-emerald-800";
   if (score >= 50) return "bg-amber-100 text-amber-800";
   return "bg-ink/10 text-ink-muted";
+}
+
+export function isDeadlineSoon(deadline: string | null) {
+  if (!deadline) return false;
+  const d = Date.parse(deadline);
+  if (Number.isNaN(d)) {
+    return /within\s*[123]\s*day|in\s*[123]\s*day|tomorrow/i.test(deadline);
+  }
+  const days = (d - Date.now()) / (1000 * 60 * 60 * 24);
+  return days >= 0 && days <= 3;
+}
+
+function scoreClass(score: number | null) {
+  return jobScoreClass(score);
 }
 
 function eligibilityLabel(check: string | null) {
@@ -17,15 +31,8 @@ function eligibilityLabel(check: string | null) {
   return { text: "Unclear", className: "text-ink-muted" };
 }
 
-function isDeadlineSoon(deadline: string | null) {
-  if (!deadline) return false;
-  const d = Date.parse(deadline);
-  if (Number.isNaN(d)) {
-    // try loose parse like "in 2 days" — leave as string, highlight if contains "day"
-    return /within\s*[123]\s*day|in\s*[123]\s*day|tomorrow/i.test(deadline);
-  }
-  const days = (d - Date.now()) / (1000 * 60 * 60 * 24);
-  return days >= 0 && days <= 3;
+function isDeadlineSoonLocal(deadline: string | null) {
+  return isDeadlineSoon(deadline);
 }
 
 type Props = {
@@ -39,7 +46,7 @@ export function JobCard({ job, onApprove, onDecline, busy }: Props) {
   const eligibility = eligibilityLabel(job.eligibility_check);
   const reasons = Array.isArray(job.fit_reasons) ? job.fit_reasons : [];
   const flags = Array.isArray(job.flags) ? job.flags : [];
-  const deadlineHot = isDeadlineSoon(job.deadline);
+  const deadlineHot = isDeadlineSoonLocal(job.deadline);
 
   return (
     <article className="rounded-lg border border-ink/10 bg-white/70 p-5 shadow-sm backdrop-blur-sm">

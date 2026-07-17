@@ -25,7 +25,7 @@ export async function canCallJSearch(kind: QuotaKind): Promise<QuotaGuardResult>
     .select("id", { count: "exact", head: true })
     .gte("called_at", sevenDaysAgo);
 
-  if (weeklyError) throw weeklyError;
+  if (weeklyError) throw new Error(weeklyError.message);
 
   const used = weeklyUsed ?? 0;
   if (used >= WEEKLY_LIMIT) {
@@ -59,7 +59,7 @@ export async function canCallJSearch(kind: QuotaKind): Promise<QuotaGuardResult>
     .limit(1)
     .maybeSingle();
 
-  if (kindError) throw kindError;
+  if (kindError) throw new Error(kindError.message);
 
   if (recentKind?.called_at) {
     const nextAllowed = new Date(
@@ -93,7 +93,7 @@ export async function reserveJSearchQuota(
     .select("id")
     .single();
 
-  if (error) throw error;
+  if (error) throw new Error(error.message);
   return data.id;
 }
 
