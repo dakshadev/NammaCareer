@@ -1,0 +1,82 @@
+import { z } from "zod";
+
+export const EmailClassification = z.object({
+  is_placement_related: z.boolean(),
+  confidence: z.number().min(0).max(1),
+  contains_job_posting: z.boolean(),
+  doc_links: z.array(z.string()),
+});
+
+const nullableString = z.preprocess(
+  (v) => (v === undefined ? null : v),
+  z.string().nullable()
+);
+
+export const ParsedJob = z.object({
+  company: z.string(),
+  role: z.string(),
+  location: nullableString,
+  job_type: nullableString,
+  stipend_salary: nullableString,
+  deadline: nullableString,
+  eligibility_raw: nullableString,
+  jd_summary: z.string(),
+  apply_url: nullableString,
+  apply_method: z.enum([
+    "google_form",
+    "ms_form",
+    "portal",
+    "email",
+    "unknown",
+  ]),
+});
+
+export const Evaluation = z.object({
+  match_score: z.number().min(0).max(100),
+  fit_reasons: z.array(z.string()).min(2).max(4),
+  eligibility_check: z.enum(["eligible", "not_eligible", "unclear"]),
+  eligibility_notes: z.preprocess(
+    (v) => (v == null ? "" : v),
+    z.string()
+  ),
+  flags: z.preprocess((v) => (v == null ? [] : v), z.array(z.string())),
+});
+
+export const FormQuestions = z.object({
+  questions: z.array(
+    z.object({
+      question: z.string(),
+      type: z.string(),
+      answer: z.string(),
+    })
+  ),
+});
+
+export const ResumeParsed = z.object({
+  name: z.string(),
+  skills: z.array(z.string()),
+  education: z.array(
+    z.object({
+      institute: z.string(),
+      degree: z.string(),
+      cgpa: z.string().nullable(),
+      years: z.string().nullable(),
+    })
+  ),
+  projects: z.array(
+    z.object({
+      name: z.string(),
+      summary: z.string(),
+      tech: z.array(z.string()),
+    })
+  ),
+  experience: z.array(z.string()),
+  achievements: z.array(z.string()),
+});
+
+export const LlmPing = z.object({
+  ok: z.literal(true),
+  ping: z.string(),
+});
+
+export type ResumeParsedType = z.infer<typeof ResumeParsed>;

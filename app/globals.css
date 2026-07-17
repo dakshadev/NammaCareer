@@ -1,0 +1,18 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --surface: #f6f3ee;
+  --surface-muted: #ebe6de;
+  --ink: #1a1714;
+  --ink-muted: #5c564e;
+  --accent: #c45c26;
+  --accent-soft: #e8d4c8;
+}
+
+body {
+  color: var(--ink);
+  background: linear-gradient(160deg, #f6f3ee 0%, #ebe6de 45%, #e4ddd3 100%);
+  min-height: 100vh;
+}

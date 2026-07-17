@@ -1,0 +1,41 @@
+name: crons
+
+on:
+  schedule:
+    - cron: "*/10 * * * *"
+    - cron: "0 3 * * *"
+  workflow_dispatch:
+
+jobs:
+  tick:
+    if: github.event.schedule == '*/10 * * * *' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Run email + process crons
+        env:
+          APP: ${{ secrets.APP }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          set -euo pipefail
+          AUTH="Authorization: Bearer ${CRON_SECRET}"
+
+          curl -fsS -H "$AUTH" "${APP}/api/cron/email"
+
+          for i in 1 2 3 4 5; do
+            curl -fsS -H "$AUTH" "${APP}/api/cron/process"
+          done
+
+  daily:
+    if: github.event.schedule == '0 3 * * *' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Run watchlist + search crons
+        env:
+          APP: ${{ secrets.APP }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          set -euo pipefail
+          AUTH="Authorization: Bearer ${CRON_SECRET}"
+
+          curl -fsS -H "$AUTH" "${APP}/api/cron/watchlist"
+          curl -fsS -H "$AUTH" "${APP}/api/cron/search"
