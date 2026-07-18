@@ -124,8 +124,8 @@ export function ChatPanel({ jobId, active }: Props) {
   const showSuggestions = messages.length === 0 && !loading;
 
   return (
-    <div className="flex h-[min(70vh,640px)] flex-col rounded-card border border-border bg-surface">
-      <div className="flex-1 space-y-4 overflow-y-auto px-4 py-4 sm:px-5">
+    <div className="flex h-[min(70vh,640px)] flex-col border border-rule bg-paper-raised">
+      <div className="flex-1 space-y-0 overflow-y-auto px-4 py-4 sm:px-5">
         {messages.length === 0 && !loading && (
           <div className="py-8">
             <p className="font-mono text-xs uppercase tracking-wider text-ink">
@@ -140,30 +140,29 @@ export function ChatPanel({ jobId, active }: Props) {
         {messages.map((msg) => (
           <div
             key={msg.id}
-            className={`flex flex-col ${msg.role === "user" ? "items-end" : "items-start"}`}
+            className={`py-3 ${
+              msg.role === "assistant"
+                ? "border-t border-rule"
+                : "ml-4 border-l-2 border-accent pl-3"
+            }`}
           >
-            {msg.role === "assistant" && msg.tools_used && msg.tools_used.length > 0 && (
-              <p className="mb-1 font-mono text-[11px] text-ink-muted">
-                🔧 used {msg.tools_used.join(", ")}
+            {msg.role === "assistant" && (
+              <p className="mb-1 font-mono text-[10px] uppercase tracking-wider text-ink-muted">
+                Agent
+                {msg.tools_used && msg.tools_used.length > 0
+                  ? ` · used ${msg.tools_used.join(", ")}`
+                  : ""}
               </p>
             )}
-            <div
-              className={`max-w-[92%] px-3 py-2 text-sm sm:max-w-[85%] ${
-                msg.role === "user"
-                  ? "rounded-control bg-surface-2 text-ink"
-                  : "border-l-2 border-accent pl-3 text-ink"
-              }`}
-            >
-              <p className="whitespace-pre-wrap">{msg.content}</p>
-            </div>
-            <span className="mt-1 font-mono text-[10px] text-ink-muted">
+            <p className="whitespace-pre-wrap text-sm text-ink">{msg.content}</p>
+            <span className="mt-1 block font-mono text-[10px] text-ink-muted">
               {formatTime(msg.created_at)}
             </span>
           </div>
         ))}
 
         {loading && (
-          <p className="font-mono text-sm text-ink-muted">
+          <p className="border-t border-rule py-3 font-mono text-sm text-ink-muted">
             thinking… {loadingSec > 0 ? `${loadingSec}s` : ""}
           </p>
         )}
@@ -171,7 +170,7 @@ export function ChatPanel({ jobId, active }: Props) {
         <div ref={bottomRef} />
       </div>
 
-      <div className="border-t border-border p-3 sm:p-4">
+      <div className="border-t border-rule p-3 sm:p-4">
         {showSuggestions && (
           <div className="mb-3 flex flex-wrap gap-2">
             {SUGGESTIONS.map((s) => (
@@ -179,7 +178,7 @@ export function ChatPanel({ jobId, active }: Props) {
                 key={s}
                 type="button"
                 onClick={() => void send(s)}
-                className="rounded-control bg-chip px-3 py-1 text-xs text-accent hover:bg-surface-2"
+                className="border border-rule px-3 py-1 text-xs text-ink hover:border-accent hover:text-accent"
               >
                 {s}
               </button>
@@ -210,13 +209,13 @@ export function ChatPanel({ jobId, active }: Props) {
             disabled={loading}
             rows={2}
             placeholder="Message… (Enter to send, Shift+Enter for newline)"
-            className="min-h-[2.5rem] flex-1 resize-none rounded-control border border-border bg-surface-2 px-3 py-2 text-sm text-ink placeholder:text-ink-muted disabled:opacity-50"
+            className="min-h-[2.5rem] flex-1 resize-none border border-rule bg-paper px-3 py-2 text-sm text-ink placeholder:text-ink-muted disabled:opacity-50"
           />
           <button
             type="button"
             disabled={loading || !input.trim()}
             onClick={() => void send(input)}
-            className="btn-press self-end rounded-control bg-accent px-4 py-2 text-sm font-medium text-bg hover:bg-accent-hover disabled:opacity-50"
+            className="btn-press self-end bg-ink px-4 py-2 text-sm font-medium text-paper hover:bg-accent disabled:opacity-50"
           >
             Send
           </button>

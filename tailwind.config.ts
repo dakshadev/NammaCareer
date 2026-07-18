@@ -10,11 +10,16 @@ const config: Config = {
     extend: {
       colors: {
         bg: "var(--bg)",
+        paper: {
+          DEFAULT: "var(--paper)",
+          raised: "var(--paper-raised)",
+        },
         surface: {
           DEFAULT: "var(--surface)",
           2: "var(--surface-2)",
         },
         border: "var(--border)",
+        rule: "var(--rule)",
         ink: {
           DEFAULT: "var(--text)",
           muted: "var(--text-muted)",
@@ -29,13 +34,13 @@ const config: Config = {
         chip: "var(--chip-bg)",
       },
       fontFamily: {
-        display: ["var(--font-display)", "system-ui", "sans-serif"],
+        display: ["var(--font-display)", "Georgia", "serif"],
         body: ["var(--font-body)", "system-ui", "sans-serif"],
         mono: ["var(--font-mono)", "ui-monospace", "monospace"],
       },
       borderRadius: {
-        card: "10px",
-        control: "6px",
+        card: "0px",
+        control: "2px",
       },
     },
   },

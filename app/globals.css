@@ -3,28 +3,36 @@
 @tailwind utilities;
 
 :root {
-  --bg: #141210;
-  --surface: #1e1b17;
-  --surface-2: #28241e;
-  --border: #383228;
-  --text: #ede6da;
-  --text-muted: #9a907f;
-  --accent: #e8842c;
-  --accent-hover: #f49a4a;
-  --good: #7fb069;
-  --warn: #d9a441;
-  --bad: #c4534a;
-  --chip-bg: rgba(232, 132, 44, 0.12);
+  --bg: #f7f4ee;
+  --paper: #f7f4ee;
+  --paper-raised: #ffffff;
+  --surface: #ffffff;
+  --surface-2: #f7f4ee;
+  --border: #d9d2c4;
+  --rule: #d9d2c4;
+  --text: #191713;
+  --text-muted: #6e675c;
+  --accent: #8b2e2e;
+  --accent-hover: #6e2424;
+  --good: #3d6b35;
+  --warn: #9a6b15;
+  --bad: #a33327;
+  --chip-bg: transparent;
 }
 
 html {
-  color-scheme: dark;
+  color-scheme: light;
 }
 
 body {
   color: var(--text);
   background: var(--bg);
   min-height: 100vh;
+}
+
+*:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }
 
 @layer utilities {
@@ -84,4 +92,16 @@ body {
 }
 .btn-press:active:not(:disabled) {
   transform: scale(0.98);
+}
+
+/* Editorial section header */
+.section-label {
+  font-family: var(--font-mono), ui-monospace, monospace;
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+  padding-bottom: 0.5rem;
+  border-bottom: 1px solid var(--rule);
 }

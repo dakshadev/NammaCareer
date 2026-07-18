@@ -46,16 +46,30 @@ export async function POST(req: NextRequest) {
     const body = await req.json();
     const resume_raw = body.resume_raw as string | undefined;
     const preferences = body.preferences as
-      | { roles?: string[]; locations?: string[] }
+      | {
+          roles?: string[];
+          locations?: string[];
+          international?: boolean;
+          min_score_default?: number | null;
+          search_cursor?: number;
+        }
       | undefined;
 
     if (preferences) {
       const supabase = getSupabase();
       const { data: existing } = await supabase
         .from("profile")
-        .select("resume_raw, resume_parsed")
+        .select("resume_raw, resume_parsed, preferences")
         .eq("id", 1)
         .maybeSingle();
+
+      const prev = (existing?.preferences ?? {}) as Record<string, unknown>;
+      const merged = {
+        ...prev,
+        ...preferences,
+        roles: preferences.roles ?? prev.roles,
+        locations: preferences.locations ?? prev.locations,
+      };
 
       const { data, error } = await supabase
         .from("profile")
@@ -63,7 +77,7 @@ export async function POST(req: NextRequest) {
           id: 1,
           resume_raw: existing?.resume_raw ?? null,
           resume_parsed: existing?.resume_parsed ?? null,
-          preferences,
+          preferences: merged,
           updated_at: new Date().toISOString(),
         })
         .select()

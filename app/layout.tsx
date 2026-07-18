@@ -1,11 +1,11 @@
 import type { Metadata } from "next";
-import { Inter, JetBrains_Mono, Space_Grotesk } from "next/font/google";
+import { Fraunces, Inter, JetBrains_Mono } from "next/font/google";
 import { Sidebar } from "@/components/Sidebar";
 import "./globals.css";
 
-const display = Space_Grotesk({
+const display = Fraunces({
   subsets: ["latin"],
-  weight: ["600", "700"],
+  weight: ["500", "600"],
   variable: "--font-display",
 });
 
@@ -40,11 +40,11 @@ export default function RootLayout({
   return (
     <html lang="en">
       <body
-        className={`${display.variable} ${body.variable} ${mono.variable} bg-bg font-body text-ink antialiased`}
+        className={`${display.variable} ${body.variable} ${mono.variable} bg-paper font-body text-ink antialiased`}
       >
         <div className="flex min-h-screen">
           <Sidebar />
-          <main className="flex min-h-screen min-w-0 flex-1 flex-col overflow-auto">
+          <main className="flex min-h-screen min-w-0 flex-1 flex-col overflow-auto bg-paper">
             {children}
           </main>
         </div>

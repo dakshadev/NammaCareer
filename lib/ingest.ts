@@ -19,6 +19,8 @@ export type InsertJobRow = {
   source_url_hash?: string | null;
   raw_content: string;
   status?: string;
+  error_message?: string | null;
+  notes?: string | null;
   /** When set with status='parsed', worker skips PARSE and goes straight to EVALUATE_FIT. */
   company?: string | null;
   role?: string | null;

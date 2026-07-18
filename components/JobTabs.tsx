@@ -1,11 +1,13 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useState } from "react";
+import { useSearchParams } from "next/navigation";
+import { useCallback, useEffect, useState } from "react";
 import { ApplyHelper } from "@/components/ApplyHelper";
 import { ChatPanel } from "@/components/ChatPanel";
 import { jobScoreClass } from "@/components/JobCard";
 import { JobOverview } from "@/components/JobOverview";
+import { ScoreMeter } from "@/components/ScoreMeter";
 import { SourceBadge } from "@/components/SourceBadge";
 import type { FormAnswersRow, Job, JobStatus } from "@/lib/types";
 
@@ -21,16 +23,22 @@ const STATUS_OPTIONS: JobStatus[] = [
   "declined",
 ];
 
+function tabFromQuery(raw: string | null): Tab {
+  if (raw === "chat") return "Chat";
+  if (raw === "apply") return "Apply Helper";
+  return "Overview";
+}
+
 function statusPillClass(status: JobStatus) {
   const map: Partial<Record<JobStatus, string>> = {
-    approved: "bg-chip text-accent",
-    applied: "bg-surface-2 text-ink",
-    interview: "bg-surface-2 text-warn",
-    offer: "bg-surface-2 text-good",
-    closed: "bg-surface-2 text-ink-muted",
-    declined: "bg-surface-2 text-bad",
+    approved: "border-accent text-accent",
+    applied: "border-rule text-ink",
+    interview: "border-warn text-warn",
+    offer: "border-good text-good",
+    closed: "border-rule text-ink-muted",
+    declined: "border-bad text-bad",
   };
-  return map[status] ?? "bg-surface-2 text-ink-muted";
+  return map[status] ?? "border-rule text-ink-muted";
 }
 
 function toDatetimeLocal(iso: string | null) {
@@ -47,12 +55,19 @@ type Props = {
 };
 
 export function JobTabs({ job: initialJob, formAnswers, visionSupported }: Props) {
-  const [tab, setTab] = useState<Tab>("Overview");
+  const searchParams = useSearchParams();
+  const [tab, setTab] = useState<Tab>(() =>
+    tabFromQuery(searchParams.get("tab"))
+  );
   const [job, setJob] = useState(initialJob);
   const [notes, setNotes] = useState(initialJob.notes ?? "");
   const [notesSaved, setNotesSaved] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    setTab(tabFromQuery(searchParams.get("tab")));
+  }, [searchParams]);
 
   const latestFormAnswers =
     formAnswers.length > 0
@@ -110,21 +125,22 @@ export function JobTabs({ job: initialJob, formAnswers, visionSupported }: Props
         <div>
           <Link
             href="/pipeline"
-            className="text-sm text-accent hover:text-accent-hover"
+            className="text-sm text-accent underline-offset-2 hover:underline"
           >
-            ← Back to pipeline
+            Back to pipeline
           </Link>
           <h1 className="mt-2 font-display text-3xl text-ink">
             {job.company ?? "Unknown"} — {job.role ?? "Role TBD"}
           </h1>
-          <div className="mt-3 flex flex-wrap items-center gap-2">
+          <div className="mt-3 flex flex-wrap items-center gap-3">
             <span
-              className={`rounded-control px-3 py-1 font-mono text-xs font-medium uppercase tracking-wider capitalize ${statusPillClass(job.status)}`}
+              className={`border px-2 py-1 font-mono text-[10px] font-medium uppercase tracking-wider ${statusPillClass(job.status)}`}
             >
               {job.status.replace("_", " ")}
             </span>
+            <ScoreMeter score={job.match_score} size="md" />
             <span
-              className={`rounded-control px-3 py-1 font-mono text-sm font-medium tabular-nums ${jobScoreClass(job.match_score)}`}
+              className={`font-mono text-sm font-medium tabular-nums ${jobScoreClass(job.match_score)}`}
             >
               {job.match_score != null ? `Match ${job.match_score}` : "No score"}
             </span>
@@ -133,7 +149,7 @@ export function JobTabs({ job: initialJob, formAnswers, visionSupported }: Props
         </div>
       </div>
 
-      <div className="mt-8 flex gap-1 overflow-x-auto border-b border-border">
+      <div className="mt-8 flex gap-0 overflow-x-auto border-b border-rule">
         {TABS.map((t) => (
           <button
             key={t}
@@ -158,8 +174,8 @@ export function JobTabs({ job: initialJob, formAnswers, visionSupported }: Props
             <JobOverview job={job} />
           </div>
 
-          <aside className="space-y-4 rounded-card border border-border bg-surface p-4">
-            <h2 className="font-mono text-[11px] font-medium uppercase tracking-wider text-ink">
+          <aside className="space-y-4 border border-rule bg-paper-raised p-4">
+            <h2 className="font-mono text-[11px] font-medium uppercase tracking-wider text-ink-muted">
               Actions
             </h2>
 
@@ -173,7 +189,7 @@ export function JobTabs({ job: initialJob, formAnswers, visionSupported }: Props
                 onChange={(e) =>
                   void patchJob({ status: e.target.value })
                 }
-                className="mt-1 w-full rounded-control border border-border bg-surface-2 px-3 py-2 text-sm text-ink disabled:opacity-50"
+                className="mt-1 w-full border border-rule bg-paper px-3 py-2 text-sm text-ink disabled:opacity-50"
               >
                 {statusOptions.map((s) => (
                   <option key={s} value={s}>
@@ -198,7 +214,7 @@ export function JobTabs({ job: initialJob, formAnswers, visionSupported }: Props
                       interview_at: val ? new Date(val).toISOString() : null,
                     });
                   }}
-                  className="mt-1 w-full rounded-control border border-border bg-surface-2 px-3 py-2 text-sm text-ink disabled:opacity-50"
+                  className="mt-1 w-full border border-rule bg-paper px-3 py-2 text-sm text-ink disabled:opacity-50"
                 />
               </div>
             )}
@@ -221,10 +237,10 @@ export function JobTabs({ job: initialJob, formAnswers, visionSupported }: Props
                 }}
                 rows={5}
                 placeholder="Interview prep, recruiter contacts, follow-ups…"
-                className="mt-1 w-full rounded-control border border-border bg-surface-2 px-3 py-2 text-sm text-ink"
+                className="mt-1 w-full border border-rule bg-paper px-3 py-2 text-sm text-ink"
               />
               {notesSaved && (
-                <p className="mt-1 text-xs text-good">Saved ✓</p>
+                <p className="mt-1 text-xs text-good">Saved</p>
               )}
             </div>
           </aside>

@@ -2,7 +2,8 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import type { ResumeParsedType } from "@/lib/schemas";
+import { StatusLine } from "@/components/StatusLine";
+import { phraseFromSteps } from "@/lib/huntPhrases";
 
 type IngestType = "email" | "jd" | "url";
 
@@ -87,29 +88,22 @@ function HeartbeatLine({ hb, fallbackNext }: { hb?: Heartbeat; fallbackNext?: st
   );
 }
 
-function HuntLog({ steps }: { steps: HuntStep[] }) {
+function StepDetails({ steps }: { steps: HuntStep[] }) {
+  if (!steps.length) return <span className="text-ink-muted">waiting for steps…</span>;
   return (
-    <pre className="max-h-56 overflow-auto rounded-control border border-border bg-[#0d1117] p-3 font-mono text-[11px] leading-relaxed text-[#7ee787]">
-      {(steps ?? []).length === 0 ? (
-        <span className="text-ink-muted">waiting for steps…</span>
-      ) : (
-        steps.map((s, i) => (
-          <div key={`${s.t}-${i}`}>
-            <span className="text-[#8b949e]">{s.t.slice(11, 19)}</span>{" "}
-            <span className="text-[#79c0ff]">{s.action}</span>{" "}
-            <span>{s.detail}</span>
-          </div>
-        ))
-      )}
-    </pre>
+    <>
+      {steps.map((s, i) => (
+        <div key={`${s.t}-${i}`}>
+          <span className="text-ink-muted">{s.t.slice(11, 19)}</span>{" "}
+          <span className="text-accent">{s.action}</span> {s.detail}
+        </div>
+      ))}
+    </>
   );
 }
 
 export default function SourcesPage() {
   const router = useRouter();
-  const [resumeRaw, setResumeRaw] = useState("");
-  const [parsed, setParsed] = useState<ResumeParsedType | null>(null);
-  const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [configured, setConfigured] = useState<boolean | null>(null);
 
@@ -119,10 +113,6 @@ export default function SourcesPage() {
   const [ingestMsg, setIngestMsg] = useState<string | null>(null);
 
   const [sourceStatus, setSourceStatus] = useState<SourceStatus | null>(null);
-  const [rolesText, setRolesText] = useState("AI intern, ML intern");
-  const [locationsText, setLocationsText] = useState("Bengaluru, Remote");
-  const [prefsSaving, setPrefsSaving] = useState(false);
-  const [prefsMsg, setPrefsMsg] = useState<string | null>(null);
 
   const [manualCompany, setManualCompany] = useState("");
   const [manualFundedDate, setManualFundedDate] = useState("");
@@ -131,7 +121,6 @@ export default function SourcesPage() {
 
   const [huntOpen, setHuntOpen] = useState(false);
   const [huntLoading, setHuntLoading] = useState(false);
-  const [huntMsg, setHuntMsg] = useState<string | null>(null);
   const [liveRun, setLiveRun] = useState<HuntRun | null>(null);
   const [recentRuns, setRecentRuns] = useState<HuntRun[]>([]);
   const [expandedRun, setExpandedRun] = useState<string | null>(null);
@@ -142,6 +131,11 @@ export default function SourcesPage() {
     allowed: boolean;
     next_allowed_at?: string;
   } | null>(null);
+
+  const [emailChecking, setEmailChecking] = useState(false);
+  const [emailStatus, setEmailStatus] = useState<string | null>(null);
+  const [emailCooldownUntil, setEmailCooldownUntil] = useState(0);
+  const [, setTick] = useState(0);
 
   const huntPollRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
@@ -194,8 +188,6 @@ export default function SourcesPage() {
         const data = await res.json();
         if (!res.ok) throw new Error(data.error ?? "Failed to load profile");
         setConfigured(data.configured);
-        if (data.profile?.resume_raw) setResumeRaw(data.profile.resume_raw);
-        if (data.profile?.resume_parsed) setParsed(data.profile.resume_parsed);
       })
       .catch((e) => setError(String(e)));
 
@@ -204,10 +196,6 @@ export default function SourcesPage() {
         const data = await res.json();
         if (!res.ok) throw new Error(data.error ?? "Failed to load source status");
         setSourceStatus(data);
-        const roles = data.search?.preferences?.roles ?? ["AI intern", "ML intern"];
-        const locs = data.search?.preferences?.locations ?? ["Bengaluru", "Remote"];
-        setRolesText(roles.join(", "));
-        setLocationsText(locs.join(", "));
         if (Array.isArray(data.notion?.companies)) {
           setWatchCompanies(data.notion.companies);
         }
@@ -221,46 +209,11 @@ export default function SourcesPage() {
     };
   }, []);
 
-  async function handleParse() {
-    setLoading(true);
-    setError(null);
-    try {
-      const res = await fetch("/api/profile", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ resume_raw: resumeRaw }),
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error ?? "Parse failed");
-      setParsed(data.resume_parsed);
-    } catch (e) {
-      setError(String(e));
-    } finally {
-      setLoading(false);
-    }
-  }
-
-  async function handleSavePreferences() {
-    setPrefsSaving(true);
-    setPrefsMsg(null);
-    setError(null);
-    try {
-      const roles = rolesText.split(",").map((s) => s.trim()).filter(Boolean);
-      const locations = locationsText.split(",").map((s) => s.trim()).filter(Boolean);
-      const res = await fetch("/api/profile", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ preferences: { roles, locations } }),
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error ?? "Save failed");
-      setPrefsMsg("Search preferences saved.");
-    } catch (e) {
-      setError(String(e));
-    } finally {
-      setPrefsSaving(false);
-    }
-  }
+  useEffect(() => {
+    if (emailCooldownUntil <= Date.now()) return;
+    const id = setInterval(() => setTick((t) => t + 1), 1000);
+    return () => clearInterval(id);
+  }, [emailCooldownUntil]);
 
   async function handleAddManualCompany() {
     setManualCompanyLoading(true);
@@ -310,7 +263,6 @@ export default function SourcesPage() {
   }) {
     setHuntOpen(false);
     setHuntLoading(true);
-    setHuntMsg(null);
     setError(null);
     setLiveRun(null);
 
@@ -336,7 +288,6 @@ export default function SourcesPage() {
         status: "ok",
       });
       startHuntPoll(runId);
-      setHuntMsg(`Hunting ${startData.target}…`);
 
       const res = await fetch("/api/search/manual", {
         method: "POST",
@@ -360,27 +311,11 @@ export default function SourcesPage() {
       }
       if (!res.ok) throw new Error(data.error ?? "Hunt failed");
 
-      setHuntMsg(
-        data.message ??
-          `Found ${data.jobs_found ?? 0} · inserted ${data.jobs_inserted ?? 0} → screening…`
-      );
-
-      // Final poll refresh
       const finalRes = await fetch(`/api/search/manual?run_id=${runId}`);
       const finalData = await finalRes.json();
       if (finalRes.ok && finalData.run) setLiveRun(finalData.run);
 
       await refreshHuntMeta();
-
-      if (data.drain_mode === "awaited") {
-        setHuntMsg(
-          `Done · found ${data.jobs_found ?? 0} · inserted ${data.jobs_inserted ?? 0} · screened`
-        );
-      } else {
-        setHuntMsg(
-          `Done · found ${data.jobs_found ?? 0} · inserted ${data.jobs_inserted ?? 0} · screening in background`
-        );
-      }
     } catch (e) {
       setError(String(e));
     } finally {
@@ -394,6 +329,11 @@ export default function SourcesPage() {
     setIngestMsg(null);
     setError(null);
     try {
+      setIngestMsg(
+        ingestType === "url"
+          ? "Fetching page and screening…"
+          : "Ingesting and screening against your profile…"
+      );
       const res = await fetch("/api/ingest/manual", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -403,48 +343,101 @@ export default function SourcesPage() {
       if (!res.ok) throw new Error(data.error ?? "Ingest failed");
 
       setIngestMsg(
-        `Ingested → ${data.status}${data.company ? ` (${data.company} — ${data.role})` : ""}${
-          data.match_score != null ? ` · score ${data.match_score}` : ""
-        }`
+        data.company
+          ? `Done — ${data.company}${data.role ? ` · ${data.role}` : ""}${
+              data.match_score != null ? ` · score ${data.match_score}` : ""
+            } → Review`
+          : `Done — landed in ${data.status}`
       );
       setIngestContent("");
       router.push("/review");
     } catch (e) {
       setError(String(e));
+      setIngestMsg(null);
     } finally {
       setIngestLoading(false);
     }
   }
 
-  const cardClass = "rounded-card border border-border bg-surface p-3";
+  async function handleCheckEmail() {
+    if (emailChecking || Date.now() < emailCooldownUntil) return;
+    setEmailChecking(true);
+    setEmailStatus("Checking inbox…");
+    setError(null);
+    try {
+      const res = await fetch("/api/email/check", { method: "POST" });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error ?? "Email check failed");
+
+      if (data.skipped) {
+        setEmailStatus(data.reason ?? "Gmail not configured");
+      } else if (data.new_emails === 0) {
+        setEmailStatus("Inbox checked — no new mail");
+      } else {
+        setEmailStatus(
+          `Found ${data.new_emails} new ${
+            data.new_emails === 1 ? "mail" : "mails"
+          }${
+            data.placement_related
+              ? ` — ${data.placement_related} placement-related, screening…`
+              : ""
+          }${data.queued ? ` · ${data.queued} in Review` : ""}`
+        );
+      }
+
+      const statusRes = await fetch("/api/sources/status");
+      const statusData = await statusRes.json();
+      if (statusRes.ok) setSourceStatus(statusData);
+
+      window.dispatchEvent(new CustomEvent("nammacareer:jobs-updated"));
+      setEmailCooldownUntil(Date.now() + 60_000);
+    } catch (e) {
+      setError(String(e));
+      setEmailStatus(null);
+    } finally {
+      setEmailChecking(false);
+    }
+  }
+
   const prefs = sourceStatus?.search.preferences;
   const prefRole = prefs?.roles?.[0] ?? "AI intern";
   const prefLoc = prefs?.locations?.[0] ?? "Bengaluru";
+  const emailCooldownLeft = Math.max(
+    0,
+    Math.ceil((emailCooldownUntil - Date.now()) / 1000)
+  );
+
+  const huntLine = liveRun
+    ? phraseFromSteps(liveRun.steps ?? [], {
+        target: liveRun.target,
+        jobsFound: liveRun.jobs_found,
+        jobsInserted: liveRun.jobs_inserted,
+        finished: Boolean(liveRun.finished_at) && !huntLoading,
+        status: liveRun.status,
+      })
+    : huntLoading
+      ? "Starting…"
+      : null;
 
   return (
     <div className="mx-auto w-full max-w-[1400px] px-4 py-6 sm:px-8 sm:py-8">
-      <h1 className="font-display text-2xl text-ink sm:text-3xl">
-        Activity & Sources
-      </h1>
+      <h1 className="font-display text-3xl text-ink">Activity</h1>
       <p className="mt-2 max-w-xl text-sm text-ink-muted">
-        Hunt, heartbeats, and ingest — ops surface for every source.
+        Hunter, heartbeats, manual ingest, and run history.
       </p>
 
       {configured === false && (
-        <p className="mt-4 rounded-control border border-border bg-chip px-3 py-2.5 text-sm text-ink">
-          Supabase is not configured yet. Add your project URL and service role key
-          to <code className="font-mono text-xs">.env.local</code>, run{" "}
-          <code className="font-mono text-xs">supabase/schema.sql</code> in the SQL editor, then
-          restart the dev server.
+        <p className="mt-4 border border-rule bg-paper-raised px-3 py-2.5 text-sm text-ink">
+          Supabase is not configured yet. Add keys in Settings, then restart.
         </p>
       )}
 
-      {/* 1. Hunter first — most-watched */}
+      {/* Hunter */}
       <section className="mt-6 max-w-2xl">
-        <h2 className="font-display text-lg text-ink">Hunter</h2>
-        <p className="mt-1 text-sm text-ink-muted">
+        <h2 className="section-label">Hunter</h2>
+        <p className="mt-3 text-sm text-ink-muted">
           Autonomous job hunt: ATS probe first, then web search. Soft cap{" "}
-          {quota?.daily_limit ?? 30} Tavily calls/day (no manual lockout).
+          {quota?.daily_limit ?? 30} Tavily calls/day.
         </p>
 
         <div className="relative mt-3 inline-block">
@@ -452,32 +445,32 @@ export default function SourcesPage() {
             type="button"
             onClick={() => setHuntOpen((o) => !o)}
             disabled={huntLoading}
-            className="btn-press rounded-control bg-accent px-4 py-2 text-sm font-medium text-bg hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-50"
+            className="btn-press bg-accent px-5 py-2 text-sm font-medium text-paper hover:bg-accent-hover disabled:opacity-50"
           >
-            {huntLoading ? "Hunting…" : "Hunt now ▾"}
+            {huntLoading ? "Hunting…" : "Hunt now"}
           </button>
           {huntOpen && (
-            <div className="absolute left-0 z-20 mt-1 min-w-[240px] rounded-control border border-border bg-surface shadow-lg">
+            <div className="absolute left-0 z-20 mt-1 min-w-[240px] border border-rule bg-paper-raised">
               <button
                 type="button"
-                className="block w-full px-3 py-2 text-left text-sm text-ink hover:bg-surface-2"
+                className="block w-full px-3 py-2 text-left text-sm text-ink hover:bg-paper"
                 onClick={() =>
                   runHunt({ mode: "preferences", role: prefRole, location: prefLoc })
                 }
               >
                 Preferences · {prefRole} / {prefLoc}
               </button>
-              <div className="border-t border-border px-3 py-1 font-mono text-[10px] uppercase tracking-wider text-ink-muted">
+              <div className="border-t border-rule px-3 py-1 font-mono text-[10px] uppercase tracking-wider text-ink-muted">
                 Watchlist
               </div>
-              {(watchCompanies.length ? watchCompanies : []).length === 0 ? (
+              {watchCompanies.length === 0 ? (
                 <p className="px-3 py-2 text-xs text-ink-muted">No active companies</p>
               ) : (
-                (watchCompanies.length ? watchCompanies : []).map((c) => (
+                watchCompanies.map((c) => (
                   <button
                     key={c.id}
                     type="button"
-                    className="block w-full px-3 py-2 text-left text-sm text-ink hover:bg-surface-2"
+                    className="block w-full px-3 py-2 text-left text-sm text-ink hover:bg-paper"
                     onClick={() =>
                       runHunt({
                         mode: "company",
@@ -502,21 +495,19 @@ export default function SourcesPage() {
         </p>
         {sourceStatus?.search.quota_table_error && (
           <p className="mt-2 text-xs text-bad">
-            Quota table error: {sourceStatus.search.quota_table_error}. Run the
-            `api_quota` section of supabase/schema.sql in the Supabase SQL editor.
+            Quota table error: {sourceStatus.search.quota_table_error}.
           </p>
         )}
 
-        {huntMsg && <p className="mt-2 font-mono text-sm text-accent">{huntMsg}</p>}
-
-        {(liveRun || huntLoading) && (
-          <div className="mt-3">
-            <p className="mb-1.5 font-mono text-[10px] uppercase tracking-wider text-ink-muted">
-              Live hunt log
-              {liveRun ? ` · ${liveRun.target}` : ""}
-            </p>
-            <HuntLog steps={liveRun?.steps ?? []} />
-          </div>
+        {(huntLine || huntLoading) && (
+          <StatusLine
+            className="mt-3"
+            line={huntLine ?? "Starting…"}
+            running={huntLoading || Boolean(liveRun && !liveRun.finished_at)}
+            details={
+              liveRun ? <StepDetails steps={liveRun.steps ?? []} /> : undefined
+            }
+          />
         )}
 
         {recentRuns.length > 0 && (
@@ -524,9 +515,9 @@ export default function SourcesPage() {
             <p className="font-mono text-[10px] uppercase tracking-wider text-ink-muted">
               Last 5 runs
             </p>
-            <ul className="mt-1.5 space-y-1.5">
+            <ul className="mt-1.5 divide-y divide-rule border border-rule bg-paper-raised">
               {recentRuns.map((r) => (
-                <li key={r.id} className="rounded-control border border-border bg-surface">
+                <li key={r.id}>
                   <button
                     type="button"
                     className="flex w-full items-center justify-between gap-2 px-2.5 py-1.5 text-left text-xs text-ink"
@@ -535,7 +526,8 @@ export default function SourcesPage() {
                     }
                   >
                     <span className="truncate">
-                      <span className="font-mono text-ink-muted">{r.kind}</span> · {r.target}
+                      <span className="font-mono text-ink-muted">{r.kind}</span> ·{" "}
+                      {r.target}
                     </span>
                     <span className="shrink-0 font-mono text-[10px] text-ink-muted">
                       {r.status} · {r.jobs_inserted}/{r.jobs_found} ·{" "}
@@ -543,8 +535,16 @@ export default function SourcesPage() {
                     </span>
                   </button>
                   {expandedRun === r.id && (
-                    <div className="border-t border-border p-2">
-                      <HuntLog steps={(r.steps as HuntStep[]) ?? []} />
+                    <div className="border-t border-rule px-2.5 py-2">
+                      <StatusLine
+                        line={phraseFromSteps(r.steps as HuntStep[], {
+                          target: r.target,
+                          jobsFound: r.jobs_found,
+                          jobsInserted: r.jobs_inserted,
+                          finished: true,
+                        })}
+                        details={<StepDetails steps={(r.steps as HuntStep[]) ?? []} />}
+                      />
                     </div>
                   )}
                 </li>
@@ -554,12 +554,12 @@ export default function SourcesPage() {
         )}
       </section>
 
-      {/* 2. Heartbeats — 2-up */}
+      {/* Heartbeats */}
       <section className="mt-8">
-        <h2 className="font-display text-lg text-ink">Heartbeats</h2>
-        <div className="mt-3 grid gap-3 sm:grid-cols-2">
-          <div className={cardClass}>
-            <p className="font-display text-sm text-ink">Gmail</p>
+        <h2 className="section-label">Heartbeats</h2>
+        <div className="mt-3 grid gap-0 border border-rule sm:grid-cols-2">
+          <div className="border-b border-rule bg-paper-raised p-3 sm:border-b-0 sm:border-r">
+            <p className="font-display text-base text-ink">Gmail</p>
             <p className="mt-1 font-mono text-[10px] uppercase tracking-wider text-ink-muted">
               {sourceStatus?.gmail.configured ? "Connected" : "Not configured"}
             </p>
@@ -570,7 +570,7 @@ export default function SourcesPage() {
                     <li key={key}>
                       <span className="font-medium">Missing {key}.</span>{" "}
                       {sourceStatus!.gmail.setup_hints?.[key] ??
-                        "Add it in Vercel → Settings → Environment Variables, then redeploy."}
+                        "Add it in Vercel env, then redeploy."}
                     </li>
                   ))}
                 </ul>
@@ -579,15 +579,34 @@ export default function SourcesPage() {
               Today: {sourceStatus?.gmail.ingested_today ?? 0} emails
             </p>
             <HeartbeatLine hb={sourceStatus?.gmail.heartbeat} fallbackNext="every ~10 min" />
+            <button
+              type="button"
+              onClick={() => void handleCheckEmail()}
+              disabled={
+                emailChecking ||
+                emailCooldownLeft > 0 ||
+                !sourceStatus?.gmail.configured
+              }
+              className="btn-press mt-3 border border-ink px-3 py-1.5 text-xs font-medium text-ink hover:border-accent hover:text-accent disabled:opacity-50"
+            >
+              {emailChecking
+                ? "Checking…"
+                : emailCooldownLeft > 0
+                  ? `Check email (${emailCooldownLeft}s)`
+                  : "Check email now"}
+            </button>
+            {emailStatus && (
+              <StatusLine className="mt-2" line={emailStatus} running={emailChecking} />
+            )}
             {(sourceStatus?.gmail.recent_verdicts?.length ?? 0) > 0 && (
-              <div className="mt-3 space-y-1.5 border-t border-border pt-3">
+              <div className="mt-3 space-y-1.5 border-t border-rule pt-3">
                 <p className="font-mono text-[10px] uppercase tracking-wider text-ink-muted">
                   Last emails
                 </p>
                 {sourceStatus!.gmail.recent_verdicts!.map((v) => (
                   <p key={v.id} className="truncate text-xs text-ink">
                     <span className={v.placement ? "text-good" : "text-bad"}>
-                      {v.label}
+                      {v.label.replace(/[✓✗]/g, "").trim()}
                     </span>{" "}
                     <span className="text-ink-muted">{v.subject}</span>
                   </p>
@@ -596,8 +615,8 @@ export default function SourcesPage() {
             )}
           </div>
 
-          <div className={cardClass}>
-            <p className="font-display text-sm text-ink">Notion watchlist</p>
+          <div className="bg-paper-raised p-3">
+            <p className="font-display text-base text-ink">Notion watchlist</p>
             <p className="mt-1 font-mono text-[10px] uppercase tracking-wider text-ink-muted">
               {sourceStatus?.notion.configured ? "Public page sync" : "Not configured"}
             </p>
@@ -605,54 +624,56 @@ export default function SourcesPage() {
               Active: {sourceStatus?.notion.active_companies ?? 0} companies
             </p>
             <HeartbeatLine hb={sourceStatus?.notion.heartbeat} fallbackNext="daily 03:00 UTC" />
-            {(watchCompanies.length > 0 || (sourceStatus?.notion.companies?.length ?? 0) > 0) && (
-              <div className="mt-3 max-h-40 space-y-1.5 overflow-auto border-t border-border pt-3">
+            {(watchCompanies.length > 0 ||
+              (sourceStatus?.notion.companies?.length ?? 0) > 0) && (
+              <div className="mt-3 max-h-40 space-y-1.5 overflow-auto border-t border-rule pt-3">
                 <p className="font-mono text-[10px] uppercase tracking-wider text-ink-muted">
                   Companies
                 </p>
-                {(watchCompanies.length ? watchCompanies : sourceStatus?.notion.companies ?? []).map(
-                  (c) => (
-                    <div key={c.id} className="flex items-center justify-between gap-2">
-                      <span className="truncate text-xs text-ink">{c.company}</span>
-                      <button
-                        type="button"
-                        disabled={huntLoading}
-                        onClick={() =>
-                          runHunt({
-                            mode: "company",
-                            company: c.company,
-                            watchlist_id: c.id,
-                          })
-                        }
-                        className="shrink-0 text-[10px] font-medium text-accent hover:text-accent-hover disabled:opacity-50"
-                      >
-                        Hunt
-                      </button>
-                    </div>
-                  )
-                )}
+                {(watchCompanies.length
+                  ? watchCompanies
+                  : sourceStatus?.notion.companies ?? []
+                ).map((c) => (
+                  <div key={c.id} className="flex items-center justify-between gap-2">
+                    <span className="truncate text-xs text-ink">{c.company}</span>
+                    <button
+                      type="button"
+                      disabled={huntLoading}
+                      onClick={() =>
+                        runHunt({
+                          mode: "company",
+                          company: c.company,
+                          watchlist_id: c.id,
+                        })
+                      }
+                      className="shrink-0 text-[10px] font-medium text-accent underline-offset-2 hover:underline disabled:opacity-50"
+                    >
+                      Hunt
+                    </button>
+                  </div>
+                ))}
               </div>
             )}
-            <p className="mt-3 font-mono text-[10px] uppercase tracking-wider text-ink">
+            <p className="mt-3 font-mono text-[10px] uppercase tracking-wider text-ink-muted">
               Add company manually
             </p>
             <input
               value={manualCompany}
               onChange={(e) => setManualCompany(e.target.value)}
               placeholder="Company name"
-              className="mt-1 w-full rounded-control border border-border bg-surface-2 px-2 py-1 text-xs text-ink"
+              className="mt-1 w-full border border-rule bg-paper px-2 py-1 text-xs text-ink"
             />
             <input
               type="date"
               value={manualFundedDate}
               onChange={(e) => setManualFundedDate(e.target.value)}
-              className="mt-2 w-full rounded-control border border-border bg-surface-2 px-2 py-1 text-xs text-ink"
+              className="mt-2 w-full border border-rule bg-paper px-2 py-1 text-xs text-ink"
             />
             <button
               type="button"
               onClick={handleAddManualCompany}
               disabled={manualCompanyLoading || !manualCompany.trim()}
-              className="mt-2 text-xs font-medium text-accent hover:text-accent-hover disabled:opacity-50"
+              className="mt-2 text-xs font-medium text-accent underline-offset-2 hover:underline disabled:opacity-50"
             >
               {manualCompanyLoading ? "Adding…" : "Add to watchlist"}
             </button>
@@ -663,10 +684,10 @@ export default function SourcesPage() {
         </div>
       </section>
 
-      {/* 3. Manual ingest */}
+      {/* Manual ingest */}
       <section className="mt-8 max-w-2xl">
-        <h2 className="font-display text-lg text-ink">Manual ingest</h2>
-        <p className="mt-1 text-sm text-ink-muted">
+        <h2 className="section-label">Manual ingest</h2>
+        <p className="mt-3 text-sm text-ink-muted">
           Paste a placement email, JD text, or a public Google Doc / page URL.
         </p>
         <div className="mt-3 flex gap-2">
@@ -675,10 +696,10 @@ export default function SourcesPage() {
               key={t}
               type="button"
               onClick={() => setIngestType(t)}
-              className={`rounded-control px-3 py-1.5 text-sm font-medium capitalize ${
+              className={`border px-3 py-1.5 text-sm font-medium capitalize ${
                 ingestType === t
-                  ? "bg-chip text-accent"
-                  : "bg-surface-2 text-ink-muted hover:text-ink"
+                  ? "border-accent text-accent"
+                  : "border-rule text-ink-muted hover:text-ink"
               }`}
             >
               {t}
@@ -694,125 +715,24 @@ export default function SourcesPage() {
               ? "https://docs.google.com/document/d/..."
               : "Paste email body or job description..."
           }
-          className="mt-3 w-full resize-y rounded-control border border-border bg-surface px-3 py-2.5 text-sm text-ink placeholder:text-ink-muted focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent"
+          className="mt-3 w-full resize-y border border-rule bg-paper-raised px-3 py-2.5 text-sm text-ink placeholder:text-ink-muted focus:border-accent focus:outline-none"
         />
         <button
           type="button"
           onClick={handleIngest}
           disabled={ingestLoading || !ingestContent.trim()}
-          className="btn-press mt-3 rounded-control bg-accent px-4 py-2 text-sm font-medium text-bg hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-50"
+          className="btn-press mt-3 bg-ink px-5 py-2 text-sm font-medium text-paper hover:bg-accent disabled:opacity-50"
         >
-          {ingestLoading ? "Ingesting & scoring…" : "Ingest"}
+          {ingestLoading ? "Ingesting…" : "Ingest"}
         </button>
-        {ingestMsg && <p className="mt-2 text-sm text-good">{ingestMsg}</p>}
+        {ingestMsg && (
+          <StatusLine
+            className="mt-2"
+            line={ingestMsg}
+            running={ingestLoading}
+          />
+        )}
       </section>
-
-      {/* 4. Settings — preferences + resume */}
-      <details className="mt-8 max-w-2xl rounded-card border border-border bg-surface">
-        <summary className="cursor-pointer px-3 py-2.5 font-display text-lg text-ink">
-          Settings
-        </summary>
-        <div className="space-y-8 border-t border-border px-3 py-4">
-          <div>
-            <h3 className="font-mono text-[11px] font-medium uppercase tracking-wider text-ink-muted">
-              Search preferences
-            </h3>
-            <p className="mt-1 text-xs text-ink-muted">
-              {sourceStatus?.search.configured
-                ? "ATS + Tavily ready"
-                : "ATS ready · add TAVILY_API_KEY for web"}
-              {" · "}
-              Jobs today: {sourceStatus?.search.jobs_ingested_today ?? 0}
-            </p>
-            <HeartbeatLine hb={sourceStatus?.search.heartbeat} fallbackNext="daily 03:00 UTC" />
-            <label className="mt-3 block font-mono text-[10px] uppercase tracking-wider text-ink">
-              Roles
-            </label>
-            <input
-              value={rolesText}
-              onChange={(e) => setRolesText(e.target.value)}
-              className="mt-1 w-full rounded-control border border-border bg-surface-2 px-2 py-1.5 text-sm text-ink"
-            />
-            <label className="mt-2 block font-mono text-[10px] uppercase tracking-wider text-ink">
-              Locations
-            </label>
-            <input
-              value={locationsText}
-              onChange={(e) => setLocationsText(e.target.value)}
-              className="mt-1 w-full rounded-control border border-border bg-surface-2 px-2 py-1.5 text-sm text-ink"
-            />
-            <button
-              type="button"
-              onClick={handleSavePreferences}
-              disabled={prefsSaving}
-              className="mt-2 text-sm font-medium text-accent hover:text-accent-hover disabled:opacity-50"
-            >
-              {prefsSaving ? "Saving…" : "Save preferences"}
-            </button>
-            {prefsMsg && <p className="mt-1 text-xs text-good">{prefsMsg}</p>}
-          </div>
-
-          <div>
-            <h3 className="font-mono text-[11px] font-medium uppercase tracking-wider text-ink-muted">
-              Resume profile
-            </h3>
-            <p className="mt-1 text-sm text-ink-muted">
-              Paste once — every job evaluation uses this profile.
-            </p>
-            <label htmlFor="resume" className="mt-3 block font-mono text-[10px] uppercase tracking-wider text-ink">
-              Resume text
-            </label>
-            <textarea
-              id="resume"
-              rows={12}
-              value={resumeRaw}
-              onChange={(e) => setResumeRaw(e.target.value)}
-              placeholder="Paste your full resume here..."
-              className="mt-1.5 w-full resize-y rounded-control border border-border bg-surface-2 px-3 py-2.5 text-sm text-ink placeholder:text-ink-muted focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent"
-            />
-            <button
-              type="button"
-              onClick={handleParse}
-              disabled={loading || !resumeRaw.trim()}
-              className="btn-press mt-3 rounded-control bg-accent px-4 py-2 text-sm font-medium text-bg hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              {loading ? "Parsing…" : "Parse & save"}
-            </button>
-
-            {parsed && (
-              <div className="mt-6">
-                <h4 className="font-display text-lg text-ink">{parsed.name}</h4>
-                <p className="mt-3 font-mono text-[10px] uppercase tracking-wider text-ink">Skills</p>
-                <p className="mt-1 text-sm text-ink-muted">{parsed.skills.join(" · ")}</p>
-                <p className="mt-3 font-mono text-[10px] uppercase tracking-wider text-ink">Education</p>
-                <ul className="mt-1 space-y-1 text-sm text-ink-muted">
-                  {parsed.education.map((e) => (
-                    <li key={`${e.institute}-${e.degree}`}>
-                      <span className="mr-1.5 text-accent">▸</span>
-                      {e.degree}, {e.institute}
-                      {e.cgpa ? ` — CGPA ${e.cgpa}` : ""}
-                    </li>
-                  ))}
-                </ul>
-                {parsed.projects.length > 0 && (
-                  <>
-                    <p className="mt-3 font-mono text-[10px] uppercase tracking-wider text-ink">
-                      Projects
-                    </p>
-                    <ul className="mt-1 space-y-2 text-sm text-ink-muted">
-                      {parsed.projects.map((p) => (
-                        <li key={p.name}>
-                          <span className="font-medium text-ink">{p.name}</span> — {p.summary}
-                        </li>
-                      ))}
-                    </ul>
-                  </>
-                )}
-              </div>
-            )}
-          </div>
-        </div>
-      </details>
 
       {error && <p className="mt-4 text-sm text-bad">{error}</p>}
     </div>

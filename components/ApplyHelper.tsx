@@ -270,14 +270,14 @@ export function ApplyHelper({
             onClick={() => copyText(formatCopyAll(questions), "all")}
             className="btn-press rounded-control border border-border bg-surface px-3 py-1.5 text-sm font-medium text-ink hover:bg-surface-2"
           >
-            {copied === "all" ? "Copied ✓" : "Copy all"}
+            {copied === "all" ? "Copied" : "Copy all"}
           </button>
 
           <ol className="space-y-5">
             {questions.map((q, i) => (
               <li
                 key={`${q.question}-${i}`}
-                className="rounded-card border border-border bg-surface p-4"
+                className="border border-rule bg-paper-raised p-4"
               >
                 <div className="flex flex-wrap items-start justify-between gap-2">
                   <p className="font-medium text-ink">
@@ -301,7 +301,7 @@ export function ApplyHelper({
                         onClick={() => copyText(q.answer, `q-${i}`)}
                         className="btn-press rounded-control border border-border px-2 py-1 text-xs text-ink hover:bg-surface-2"
                       >
-                        {copied === `q-${i}` ? "Copied ✓" : "Copy"}
+                        {copied === `q-${i}` ? "Copied" : "Copy"}
                       </button>
                       {q.answer.length > 200 && (
                         <button

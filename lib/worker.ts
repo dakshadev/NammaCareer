@@ -1,4 +1,5 @@
 import { fetchGdoc } from "@/lib/gdocs";
+import { junkReason } from "@/lib/junk";
 import { zodComplete } from "@/lib/llm";
 import {
   CLASSIFY_EMAIL,
@@ -140,6 +141,35 @@ async function processPending(job: Job): Promise<ProcessResult> {
       schema: ParsedJob,
     });
 
+    const junk = junkReason({
+      apply_url: (parsed.apply_url as string | null) ?? null,
+      source_url: job.source_url,
+      company: (parsed.company as string | null) ?? null,
+      role: (parsed.role as string | null) ?? null,
+    });
+
+    if (junk) {
+      await supabase
+        .from("jobs")
+        .update({
+          raw_content: raw,
+          company: parsed.company,
+          role: parsed.role,
+          location: parsed.location,
+          job_type: parsed.job_type,
+          stipend_salary: parsed.stipend_salary,
+          deadline: parsed.deadline,
+          eligibility_raw: parsed.eligibility_raw,
+          jd_summary: parsed.jd_summary,
+          apply_url: parsed.apply_url,
+          apply_method: parsed.apply_method,
+          status: "error",
+          error_message: junk,
+        })
+        .eq("id", job.id);
+      return { idle: false, job_id: job.id, status: "error", step: "parse" };
+    }
+
     await supabase
       .from("jobs")
       .update({
@@ -178,7 +208,18 @@ async function processParsed(job: Job): Promise<ProcessResult> {
 
     if (profileError) throw profileError;
     if (!profile?.resume_parsed) {
-      throw new Error("Profile resume_parsed is missing — paste resume on Sources first");
+      throw new Error("Profile resume_parsed is missing — paste resume in Settings first");
+    }
+
+    const junk = junkReason({
+      apply_url: job.apply_url,
+      source_url: job.source_url,
+      company: job.company,
+      role: job.role,
+    });
+    if (junk) {
+      await markError(job.id, junk);
+      return { idle: false, job_id: job.id, status: "error", step: "evaluate" };
     }
 
     const resume = profile.resume_parsed as ResumeParsedType;

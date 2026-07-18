@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { ScoreMeter } from "@/components/ScoreMeter";
 import { SourceBadge } from "@/components/SourceBadge";
 import type { Job } from "@/lib/types";
 
@@ -11,11 +12,16 @@ export function jobScoreClass(score: number | null) {
   return "text-bad";
 }
 
-export function scoreRingColor(score: number | null) {
-  if (score == null) return "var(--text-muted)";
+export function scoreBarColor(score: number | null) {
+  if (score == null) return "var(--rule)";
   if (score >= 75) return "var(--good)";
   if (score >= 50) return "var(--warn)";
   return "var(--bad)";
+}
+
+/** @deprecated use scoreBarColor */
+export function scoreRingColor(score: number | null) {
+  return scoreBarColor(score);
 }
 
 export function isDeadlineSoon(deadline: string | null) {
@@ -34,6 +40,7 @@ function eligibilityLabel(check: string | null) {
   return { text: "Unclear", className: "text-warn" };
 }
 
+/** Alias → ScoreMeter */
 export function ScoreRing({
   score,
   size = 44,
@@ -41,47 +48,11 @@ export function ScoreRing({
   score: number | null;
   size?: number;
 }) {
-  const value = score ?? 0;
-  const vb = 40;
-  const r = 16;
-  const c = 2 * Math.PI * r;
-  const pct = Math.max(0, Math.min(100, value)) / 100;
-  const color = scoreRingColor(score);
-  const textClass =
-    size <= 28
-      ? "text-[9px]"
-      : size <= 36
-        ? "text-[10px]"
-        : "text-sm";
-
   return (
-    <div className="relative shrink-0" style={{ width: size, height: size }}>
-      <svg viewBox={`0 0 ${vb} ${vb}`} className="h-full w-full -rotate-90">
-        <circle
-          cx={vb / 2}
-          cy={vb / 2}
-          r={r}
-          fill="none"
-          stroke="var(--border)"
-          strokeWidth="2"
-        />
-        <circle
-          cx={vb / 2}
-          cy={vb / 2}
-          r={r}
-          fill="none"
-          stroke={color}
-          strokeWidth="2"
-          strokeDasharray={`${c * pct} ${c * (1 - pct)}`}
-          strokeLinecap="round"
-        />
-      </svg>
-      <span
-        className={`absolute inset-0 flex items-center justify-center font-mono font-medium tabular-nums ${textClass} ${jobScoreClass(score)}`}
-      >
-        {score != null ? score : "—"}
-      </span>
-    </div>
+    <ScoreMeter
+      score={score}
+      size={size <= 28 ? "sm" : size >= 44 ? "lg" : "md"}
+    />
   );
 }
 
@@ -101,7 +72,7 @@ export function JobCard({ job, onApprove, onDecline, busy, leaving }: Props) {
 
   return (
     <article
-      className={`rounded-card border border-border bg-surface p-5 ${
+      className={`border border-rule bg-paper-raised p-5 ${
         leaving ? "animate-card-leave" : "animate-card-enter"
       }`}
     >
@@ -115,7 +86,7 @@ export function JobCard({ job, onApprove, onDecline, busy, leaving }: Props) {
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-3">
-          <ScoreRing score={job.match_score} />
+          <ScoreMeter score={job.match_score} />
           <span className={`text-sm font-medium ${eligibility.className}`}>
             {eligibility.text}
           </span>
@@ -125,10 +96,7 @@ export function JobCard({ job, onApprove, onDecline, busy, leaving }: Props) {
       {reasons.length > 0 && (
         <ul className="mt-4 space-y-1 text-sm text-ink-muted">
           {reasons.map((r) => (
-            <li key={r}>
-              <span className="mr-1.5 text-accent">▸</span>
-              {r}
-            </li>
+            <li key={r}>{r}</li>
           ))}
         </ul>
       )}
@@ -138,7 +106,7 @@ export function JobCard({ job, onApprove, onDecline, busy, leaving }: Props) {
           {flags.map((f) => (
             <span
               key={f}
-              className="rounded-control border border-border bg-surface-2 px-2 py-0.5 text-xs text-warn"
+              className="border border-rule px-2 py-0.5 font-mono text-[10px] uppercase tracking-wider text-warn"
             >
               {f}
             </span>
@@ -151,7 +119,6 @@ export function JobCard({ job, onApprove, onDecline, busy, leaving }: Props) {
         {job.stipend_salary && <span>{job.stipend_salary}</span>}
         {job.deadline && (
           <span className={deadlineHot ? "font-medium text-bad" : undefined}>
-            {deadlineHot ? "⏰ " : ""}
             {job.deadline}
           </span>
         )}
@@ -162,7 +129,7 @@ export function JobCard({ job, onApprove, onDecline, busy, leaving }: Props) {
           type="button"
           disabled={busy}
           onClick={() => onApprove(job.id)}
-          className="btn-press rounded-control bg-accent px-4 py-2 text-sm font-medium text-bg hover:bg-accent-hover disabled:opacity-50"
+          className="btn-press bg-accent px-4 py-2 text-sm font-medium text-paper hover:bg-accent-hover disabled:opacity-50"
         >
           Approve
         </button>
@@ -170,15 +137,15 @@ export function JobCard({ job, onApprove, onDecline, busy, leaving }: Props) {
           type="button"
           disabled={busy}
           onClick={() => onDecline(job.id)}
-          className="btn-press rounded-control border border-border bg-transparent px-4 py-2 text-sm font-medium text-ink hover:border-bad hover:text-bad disabled:opacity-50"
+          className="btn-press border border-ink bg-transparent px-4 py-2 text-sm font-medium text-ink hover:border-bad hover:text-bad disabled:opacity-50"
         >
           Decline
         </button>
         <Link
           href={`/jobs/${job.id}`}
-          className="rounded-control px-4 py-2 text-sm font-medium text-accent hover:text-accent-hover"
+          className="px-4 py-2 text-sm font-medium text-accent underline-offset-2 hover:underline"
         >
-          Details →
+          Details
         </Link>
       </div>
     </article>

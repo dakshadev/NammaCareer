@@ -92,7 +92,7 @@ create table profile (
   id int primary key default 1 check (id = 1),   -- singleton row
   resume_raw text,
   resume_parsed jsonb,                   -- structured: skills, education, projects, cgpa, etc
-  preferences jsonb,                     -- {"roles":["AI intern"],"locations":["Bengaluru","Remote"]}
+  preferences jsonb,                     -- {"roles":["AI intern"],"locations":["Bengaluru"],"international":false,"min_score_default":60}
   updated_at timestamptz default now()
 );
 

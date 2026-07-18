@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
-import { jobScoreClass, scoreRingColor } from "@/components/JobCard";
+import { ScoreMeter } from "@/components/ScoreMeter";
 import type { Job, JobStatus } from "@/lib/types";
 
 const PIPELINE_STATUSES: JobStatus[] = [
@@ -44,35 +44,6 @@ function sortJobs(jobs: Job[], columnId: string) {
   }
   return [...jobs].sort(
     (a, b) => Date.parse(b.created_at) - Date.parse(a.created_at)
-  );
-}
-
-function MiniScore({ score }: { score: number | null }) {
-  const value = score ?? 0;
-  const r = 10;
-  const c = 2 * Math.PI * r;
-  const pct = Math.max(0, Math.min(100, value)) / 100;
-  const color = scoreRingColor(score);
-  return (
-    <div className="relative h-6 w-6 shrink-0">
-      <svg viewBox="0 0 28 28" className="h-6 w-6 -rotate-90">
-        <circle cx="14" cy="14" r={r} fill="none" stroke="var(--border)" strokeWidth="1.5" />
-        <circle
-          cx="14"
-          cy="14"
-          r={r}
-          fill="none"
-          stroke={color}
-          strokeWidth="1.5"
-          strokeDasharray={`${c * pct} ${c * (1 - pct)}`}
-        />
-      </svg>
-      <span
-        className={`absolute inset-0 flex items-center justify-center font-mono text-[9px] tabular-nums ${jobScoreClass(score)}`}
-      >
-        {score ?? "—"}
-      </span>
-    </div>
   );
 }
 
@@ -162,7 +133,7 @@ export function KanbanBoard({ initialJobs }: Props) {
   );
 
   return (
-    <div className="grid grid-cols-1 gap-2 xl:grid-cols-4">
+    <div className="grid grid-cols-1 divide-y divide-rule border border-rule xl:grid-cols-4 xl:divide-x xl:divide-y-0">
       {COLUMNS.map((col) => {
         const colJobs = sortJobs(
           jobs.filter((j) => col.statuses.includes(j.status)),
@@ -174,29 +145,27 @@ export function KanbanBoard({ initialJobs }: Props) {
           <section
             key={col.id}
             id={`col-${col.id}`}
-            className={`flex min-h-[160px] flex-col rounded-card border bg-bg p-2 ${
-              highlighted
-                ? "border-accent ring-1 ring-accent/40"
-                : "border-border"
+            className={`flex min-h-[160px] flex-col bg-paper p-2 ${
+              highlighted ? "bg-paper-raised" : ""
             }`}
           >
-            <header className="mb-2 flex items-center justify-between px-1">
+            <header className="mb-2 flex items-center justify-between border-b border-rule px-1 pb-2">
               <h2 className="font-mono text-[11px] font-medium uppercase tracking-wider text-ink-muted">
                 {col.title}
               </h2>
-              <span className="font-mono text-xs tabular-nums text-ink-muted">
+              <span className="font-display text-lg tabular-nums text-ink">
                 {colJobs.length}
               </span>
             </header>
 
-            <div className="flex flex-1 flex-col gap-1.5">
+            <div className="flex flex-1 flex-col divide-y divide-rule">
               {colJobs.length === 0 ? (
                 <p className="py-4 text-center font-mono text-xs text-ink-muted">—</p>
               ) : (
                 colJobs.map((job) => (
                   <article
                     key={job.id}
-                    className="flex cursor-pointer items-center gap-2 rounded-control border border-border bg-surface px-2 py-1.5 transition-colors hover:bg-surface-2"
+                    className="flex cursor-pointer items-center gap-2 px-2 py-2 transition-colors hover:bg-paper-raised"
                     style={{ minHeight: 48, maxHeight: 56 }}
                     onClick={(e) => {
                       if (
@@ -209,7 +178,7 @@ export function KanbanBoard({ initialJobs }: Props) {
                   >
                     <div className="min-w-0 flex-1">
                       <p className="truncate text-sm text-ink">
-                        <span className="font-medium">
+                        <span className="font-display font-medium">
                           {job.company ?? "Unknown"}
                         </span>
                         <span className="text-ink-muted"> · </span>
@@ -218,7 +187,7 @@ export function KanbanBoard({ initialJobs }: Props) {
                         </span>
                       </p>
                       <div className="mt-0.5 flex items-center gap-2 font-mono text-[10px] text-ink-muted">
-                        <MiniScore score={job.match_score} />
+                        <ScoreMeter score={job.match_score} size="sm" />
                         <span>{daysInStatus(job)}d</span>
                         {col.id === "offer_closed" && (
                           <span className="uppercase">{job.status}</span>
@@ -236,7 +205,7 @@ export function KanbanBoard({ initialJobs }: Props) {
                         onChange={(e) =>
                           patchStatus(job, e.target.value as JobStatus)
                         }
-                        className="max-w-[88px] rounded-control border border-border bg-surface-2 px-1 py-0.5 text-[10px] text-ink disabled:opacity-50"
+                        className="max-w-[88px] border border-rule bg-paper px-1 py-0.5 text-[10px] text-ink disabled:opacity-50"
                       >
                         {PIPELINE_STATUSES.map((s) => (
                           <option key={s} value={s}>

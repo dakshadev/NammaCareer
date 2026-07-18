@@ -28,7 +28,6 @@ export function JobOverview({ job, compact }: Props) {
       label: "Deadline",
       value: job.deadline ? (
         <span className={deadlineHot ? "font-medium text-bad" : undefined}>
-          {deadlineHot ? "⏰ " : ""}
           {job.deadline}
         </span>
       ) : (
@@ -105,10 +104,7 @@ export function JobOverview({ job, compact }: Props) {
           </h2>
           <ul className="mt-1.5 space-y-1 text-sm text-ink-muted">
             {reasons.map((r) => (
-              <li key={r}>
-                <span className="mr-1.5 text-accent">▸</span>
-                {r}
-              </li>
+              <li key={r}>{r}</li>
             ))}
           </ul>
         </section>
@@ -123,7 +119,7 @@ export function JobOverview({ job, compact }: Props) {
             {flags.map((f) => (
               <span
                 key={f}
-                className="rounded-control border border-border bg-surface-2 px-2 py-0.5 text-xs text-warn"
+                className="border border-rule px-2 py-0.5 font-mono text-[10px] uppercase tracking-wider text-warn"
               >
                 {f}
               </span>
@@ -140,7 +136,7 @@ export function JobOverview({ job, compact }: Props) {
           {parsedFields.map(({ label, value }) => (
             <div
               key={label}
-              className="rounded-control border border-border bg-surface px-2.5 py-1.5"
+              className="border border-rule bg-paper-raised px-2.5 py-1.5"
             >
               <dt className="font-mono text-[10px] uppercase tracking-wider text-ink-muted">
                 {label}
@@ -152,7 +148,7 @@ export function JobOverview({ job, compact }: Props) {
       </section>
 
       {job.raw_content && (
-        <details className="rounded-card border border-border bg-surface px-3 py-2.5">
+        <details className="border border-rule bg-paper-raised px-3 py-2.5">
           <summary className="cursor-pointer font-mono text-xs uppercase tracking-wider text-ink-muted">
             Raw source content
           </summary>

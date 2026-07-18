@@ -14,12 +14,9 @@ const CARDS: { key: keyof PipelineStats; label: string }[] = [
 
 export function StatsStrip({ stats }: { stats: PipelineStats }) {
   return (
-    <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
+    <div className="grid grid-cols-2 divide-x divide-y divide-rule border border-rule lg:grid-cols-4 lg:divide-y-0">
       {CARDS.map(({ key, label }) => (
-        <div
-          key={key}
-          className="rounded-card border border-border bg-surface px-3.5 py-3"
-        >
+        <div key={key} className="bg-paper-raised px-3.5 py-3">
           <p className="font-display text-2xl tabular-nums leading-none text-ink sm:text-[28px]">
             {stats[key]}
           </p>

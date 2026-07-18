@@ -46,7 +46,8 @@ export const HUNT_PICK_URLS = (target: string, maxN: number) =>
 
 export const HUNT_EXTRACT_JOBS = `Extract every distinct job posting from this page text.
 Return JSON {jobs:[{role, location|null, apply_url|null (absolute), description (<=1500 chars)}]}.
-Empty jobs array if none. Do not invent postings.`;
+Empty jobs array if none. Do not invent postings.
+Only extract postings that link to a real application URL on the fetched page. Never fabricate URLs.`;
 
 export const CHAT_JSON_PROTOCOL = `Respond ONLY with valid JSON — no markdown, no prose outside JSON.
 Either {"action":"tool","tool":"<name>","args":{...}} to call a tool, or {"action":"final","text":"..."} when ready to reply.
@@ -54,7 +55,7 @@ Available tools:
 - fetch_url: args { "url": "https://..." }
 - get_profile: args {}
 - get_form_answers: args {}
-If the user asks you to search for new jobs, do NOT call a search tool. Reply pointing them to the "Hunt now" button on the Sources page.`;
+If asked to search for new jobs, do NOT call a search tool. Reply pointing them to the "Hunt now" button on the Activity page.`;
 
 type JobContext = {
   company: string | null;

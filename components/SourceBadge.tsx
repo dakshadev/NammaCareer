@@ -13,7 +13,7 @@ const LABELS: Record<JobSource, string> = {
 export function SourceBadge({ source }: { source: JobSource }) {
   const label = LABELS[source] ?? source.toUpperCase();
   return (
-    <span className="inline-flex items-center rounded-control bg-chip px-1.5 py-0.5 font-mono text-[10px] uppercase tracking-wider text-accent">
+    <span className="inline-flex items-center border border-rule px-1.5 py-0.5 font-mono text-[10px] uppercase tracking-wider text-ink-muted">
       {label}
     </span>
   );

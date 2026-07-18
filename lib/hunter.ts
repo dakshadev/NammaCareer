@@ -1,4 +1,5 @@
 import { hashUrl, insertJob } from "@/lib/ingest";
+import { JUNK_REASON, junkReason } from "@/lib/junk";
 import { zodComplete } from "@/lib/llm";
 import { HUNT_EXTRACT_JOBS, HUNT_PICK_URLS } from "@/lib/prompts";
 import {
@@ -291,6 +292,29 @@ async function insertAtsJobs(
   for (const j of jobs) {
     if (!j.url) continue;
     const summary = truncate(j.description || `${j.title} at ${company}`, 2000);
+    const junk = junkReason({
+      apply_url: j.url,
+      source_url: j.url,
+      company,
+      role: j.title,
+    });
+    if (junk) {
+      await insertJob({
+        source: "hunter_ats",
+        source_ref: j.id ? `${board}:${j.id}` : null,
+        source_url: j.url,
+        source_url_hash: hashUrl(j.url),
+        raw_content: j.description || summary,
+        status: "error",
+        error_message: junk,
+        company,
+        role: j.title || null,
+        location: j.location,
+        apply_url: j.url,
+        apply_method: "portal",
+      });
+      continue;
+    }
     const ok = await insertJob({
       source: "hunter_ats",
       source_ref: j.id ? `${board}:${j.id}` : null,
@@ -319,8 +343,34 @@ async function insertExtractedJobs(
   const found = jobs.length;
   for (const j of jobs) {
     const url = j.apply_url?.trim() || null;
-    if (!url) continue;
-    const desc = truncate(j.description || j.role, DESC_EXTRACT_CAP);
+    const desc = truncate(j.description || j.role || "", DESC_EXTRACT_CAP);
+    const junk = junkReason({
+      apply_url: url,
+      source_url: url,
+      company: companyHint,
+      role: j.role,
+    });
+    if (junk || !url) {
+      await insertJob({
+        source,
+        source_ref: null,
+        source_url: url,
+        source_url_hash: url ? hashUrl(url) : null,
+        raw_content: JSON.stringify({
+          company: companyHint,
+          role: j.role,
+          location: j.location,
+          apply_url: url,
+          description: desc,
+        }),
+        status: "error",
+        error_message: junk ?? JUNK_REASON,
+        company: companyHint,
+        role: j.role || null,
+        apply_url: url,
+      });
+      continue;
+    }
     const ok = await insertJob({
       source,
       source_ref: null,

@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import { JobTabs } from "@/components/JobTabs";
 import { isVisionSupported } from "@/lib/llm";
@@ -51,11 +52,13 @@ export default async function JobDetailPage({
   return (
     <div className="px-4 py-6 sm:px-8 sm:py-8">
       <div className="mx-auto w-full max-w-[1400px]">
-      <JobTabs
-        job={job as Job}
-        formAnswers={(formAnswers ?? []) as FormAnswersRow[]}
-        visionSupported={isVisionSupported()}
-      />
+        <Suspense fallback={<p className="font-mono text-sm text-ink-muted">Loading…</p>}>
+          <JobTabs
+            job={job as Job}
+            formAnswers={(formAnswers ?? []) as FormAnswersRow[]}
+            visionSupported={isVisionSupported()}
+          />
+        </Suspense>
       </div>
     </div>
   );

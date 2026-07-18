@@ -18,7 +18,7 @@ export function TodayStrip({ data }: Props) {
     segments.push({
       key: "interview",
       href: "/pipeline#interview",
-      label: `📅 next interview: ${data.nextInterview.company ?? "Unknown"} in ${formatRelativeDays(data.nextInterview.interview_at)}`,
+      label: `Next interview: ${data.nextInterview.company ?? "Unknown"} in ${formatRelativeDays(data.nextInterview.interview_at)}`,
     });
   }
 
@@ -26,7 +26,7 @@ export function TodayStrip({ data }: Props) {
     segments.push({
       key: "deadlines",
       href: "/review?sort=deadline",
-      label: `⏰ ${data.deadlinesSoon} deadline${data.deadlinesSoon === 1 ? "" : "s"} ≤3d`,
+      label: `${data.deadlinesSoon} deadline${data.deadlinesSoon === 1 ? "" : "s"} ≤3d`,
     });
   }
 
@@ -34,7 +34,7 @@ export function TodayStrip({ data }: Props) {
     segments.push({
       key: "review",
       href: "/review",
-      label: `📥 ${data.toReview} to review`,
+      label: `${data.toReview} to review`,
     });
   }
 
@@ -42,24 +42,24 @@ export function TodayStrip({ data }: Props) {
     segments.push({
       key: "hunt",
       href: "/sources",
-      label: `🕵 last hunt: ${data.lastHunt.target} → ${data.lastHunt.jobs_found} found ${formatRelativeTime(data.lastHunt.started_at)}`,
+      label: `Last hunt: ${data.lastHunt.target} → ${data.lastHunt.jobs_found} found ${formatRelativeTime(data.lastHunt.started_at)}`,
     });
   }
 
   if (segments.length === 0) return null;
 
   return (
-    <div className="mb-4 flex flex-wrap items-center gap-x-1 gap-y-1 overflow-x-auto rounded-control border border-border bg-surface px-2.5 py-1.5 font-mono text-[11px] text-ink-muted">
+    <div className="mb-4 flex flex-wrap items-center gap-x-1 gap-y-1 overflow-x-auto border border-rule bg-paper-raised px-2.5 py-1.5 font-mono text-[11px] text-ink-muted">
       {segments.map((seg, i) => (
         <span key={seg.key} className="flex items-center gap-1">
           {i > 0 && (
-            <span className="mx-1 text-border" aria-hidden>
+            <span className="mx-1 text-rule" aria-hidden>
               ·
             </span>
           )}
           <Link
             href={seg.href}
-            className="whitespace-nowrap text-ink-muted transition-colors hover:text-accent"
+            className="whitespace-nowrap text-ink-muted transition-colors hover:text-accent hover:underline"
           >
             {seg.label}
           </Link>

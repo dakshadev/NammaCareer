@@ -32,12 +32,12 @@ function emailVerdict(job: {
     job.status === "closed" &&
     (job.notes ?? "").toLowerCase().includes("not placement")
   ) {
-    return { placement: false, label: "not placement ✗" };
+    return { placement: false, label: "not placement" };
   }
   if (job.status === "error") {
-    return { placement: false, label: "error ✗" };
+    return { placement: false, label: "error" };
   }
-  return { placement: true, label: "placement ✓" };
+  return { placement: true, label: "placement" };
 }
 
 function nextCronEstimate(lastAt: string | null, intervalMinutes: number) {
