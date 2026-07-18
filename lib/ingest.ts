@@ -6,12 +6,27 @@ export function hashUrl(url: string) {
 }
 
 export type InsertJobRow = {
-  source: "email" | "notion_watchlist" | "search" | "manual";
+  source:
+    | "email"
+    | "notion_watchlist"
+    | "search"
+    | "manual"
+    | "hunter_ats"
+    | "hunter_web"
+    | "hunter_search";
   source_ref?: string | null;
   source_url?: string | null;
   source_url_hash?: string | null;
   raw_content: string;
   status?: string;
+  /** When set with status='parsed', worker skips PARSE and goes straight to EVALUATE_FIT. */
+  company?: string | null;
+  role?: string | null;
+  location?: string | null;
+  jd_summary?: string | null;
+  apply_url?: string | null;
+  apply_method?: string | null;
+  job_type?: string | null;
 };
 
 /** Insert job; returns false if dedupe constraint hit. */

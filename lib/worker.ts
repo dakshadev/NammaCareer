@@ -18,6 +18,12 @@ export type ProcessResult =
   | { idle: true }
   | { idle: false; job_id: string; status: string; step: string };
 
+export type DrainResult = {
+  processed: number;
+  results: ProcessResult[];
+  idle: boolean;
+};
+
 async function markError(jobId: string, error: unknown) {
   const supabase = getSupabase();
   await supabase
@@ -27,6 +33,71 @@ async function markError(jobId: string, error: unknown) {
       error_message: String(error).slice(0, 2000),
     })
     .eq("id", jobId);
+}
+
+/** CAS claim: only proceeds if a row was affected. */
+async function claimJob(
+  fromStatus: string,
+  claimStatus: string
+): Promise<Job | null> {
+  const supabase = getSupabase();
+
+  const { data: candidates, error: selectError } = await supabase
+    .from("jobs")
+    .select("*")
+    .eq("status", fromStatus)
+    .order("created_at", { ascending: true })
+    .limit(5);
+
+  if (selectError) throw selectError;
+  if (!candidates?.length) return null;
+
+  for (const candidate of candidates) {
+    // Skip soft-claimed rows (fallback lock)
+    if ((candidate.error_message ?? "").startsWith("__claiming__")) continue;
+
+    // Prefer status-based claim (requires migration for *_claiming statuses)
+    const { data: claimed, error: claimError } = await supabase
+      .from("jobs")
+      .update({ status: claimStatus })
+      .eq("id", candidate.id)
+      .eq("status", fromStatus)
+      .select("*")
+      .maybeSingle();
+
+    if (!claimError && claimed) return claimed as Job;
+
+    // Fallback if check constraint rejects claiming statuses (migration not applied yet)
+    const constraintBlocked =
+      claimError &&
+      (claimError.code === "23514" ||
+        /check constraint|invalid input|violates/i.test(claimError.message ?? ""));
+
+    if (!constraintBlocked) {
+      // Raced or other error — try next candidate
+      if (claimError && claimError.code !== "PGRST116") {
+        console.warn("claim status update:", claimError.message);
+      }
+      continue;
+    }
+
+    const { data: locked, error: lockError } = await supabase
+      .from("jobs")
+      .update({ error_message: `__claiming__:${claimStatus}` })
+      .eq("id", candidate.id)
+      .eq("status", fromStatus)
+      .or("error_message.is.null,error_message.not.like.__claiming__*")
+      .select("*")
+      .maybeSingle();
+
+    if (lockError) {
+      console.warn("claim lock fallback:", lockError.message);
+      continue;
+    }
+    if (locked) return locked as Job;
+  }
+
+  return null;
 }
 
 async function processPending(job: Job): Promise<ProcessResult> {
@@ -53,7 +124,7 @@ async function processPending(job: Job): Promise<ProcessResult> {
         return { idle: false, job_id: job.id, status: "closed", step: "classify" };
       }
 
-      for (const link of classification.doc_links) {
+      for (const link of classification.doc_links ?? []) {
         const text = await fetchGdoc(link);
         if (text) {
           raw += `\n\n--- Google Doc (${link}) ---\n${text}`;
@@ -156,31 +227,151 @@ async function processParsed(job: Job): Promise<ProcessResult> {
   }
 }
 
-/** Advance exactly one job: pending→parsed or parsed→in_review. */
-export async function processOneJob(): Promise<ProcessResult> {
-  const supabase = getSupabase();
+/**
+ * Advance exactly one stage on one job.
+ * Claims via compare-and-swap so cron + inline drains never double-process.
+ */
+export async function processOne(): Promise<ProcessResult> {
+  const pendingClaim = await claimJob("pending", "parsed_claiming");
+  if (pendingClaim) return processPending(pendingClaim);
 
-  const { data: pending, error: pendingError } = await supabase
-    .from("jobs")
-    .select("*")
-    .eq("status", "pending")
-    .order("created_at", { ascending: true })
-    .limit(1)
-    .maybeSingle();
-
-  if (pendingError) throw pendingError;
-  if (pending) return processPending(pending as Job);
-
-  const { data: parsed, error: parsedError } = await supabase
-    .from("jobs")
-    .select("*")
-    .eq("status", "parsed")
-    .order("created_at", { ascending: true })
-    .limit(1)
-    .maybeSingle();
-
-  if (parsedError) throw parsedError;
-  if (parsed) return processParsed(parsed as Job);
+  const parsedClaim = await claimJob("parsed", "evaluated_claiming");
+  if (parsedClaim) return processParsed(parsedClaim);
 
   return { idle: true };
+}
+
+/** Claim and advance a specific job (for manual ingest with a backlog). */
+async function claimSpecific(
+  jobId: string,
+  fromStatus: string,
+  claimStatus: string
+): Promise<Job | null> {
+  const supabase = getSupabase();
+
+  const { data: claimed, error: claimError } = await supabase
+    .from("jobs")
+    .update({ status: claimStatus })
+    .eq("id", jobId)
+    .eq("status", fromStatus)
+    .select("*")
+    .maybeSingle();
+
+  if (!claimError && claimed) return claimed as Job;
+
+  const constraintBlocked =
+    claimError &&
+    (claimError.code === "23514" ||
+      /check constraint|invalid input|violates/i.test(claimError.message ?? ""));
+
+  if (!constraintBlocked) return null;
+
+  const { data: locked, error: lockError } = await supabase
+    .from("jobs")
+    .update({ error_message: `__claiming__:${claimStatus}` })
+    .eq("id", jobId)
+    .eq("status", fromStatus)
+    .or("error_message.is.null,error_message.not.like.__claiming__*")
+    .select("*")
+    .maybeSingle();
+
+  if (lockError) throw lockError;
+  return (locked as Job | null) ?? null;
+}
+
+/** Process one job id through parse + evaluate (up to maxSteps). */
+export async function drainJobById(
+  jobId: string,
+  maxSteps = 3
+): Promise<DrainResult> {
+  const results: ProcessResult[] = [];
+  const supabase = getSupabase();
+
+  for (let i = 0; i < maxSteps; i++) {
+    const { data: job, error } = await supabase
+      .from("jobs")
+      .select("*")
+      .eq("id", jobId)
+      .maybeSingle();
+    if (error) throw error;
+    if (!job) break;
+
+    const status = job.status as string;
+    if (
+      status === "in_review" ||
+      status === "error" ||
+      status === "closed" ||
+      status === "approved" ||
+      status === "declined"
+    ) {
+      break;
+    }
+
+    if (status === "pending") {
+      const claimed = await claimSpecific(jobId, "pending", "parsed_claiming");
+      if (!claimed) break;
+      results.push(await processPending(claimed));
+      continue;
+    }
+
+    if (status === "parsed") {
+      const claimed = await claimSpecific(jobId, "parsed", "evaluated_claiming");
+      if (!claimed) break;
+      results.push(await processParsed(claimed));
+      continue;
+    }
+
+    // Mid-claim or unexpected — stop
+    break;
+  }
+
+  return { processed: results.length, results, idle: results.length === 0 };
+}
+
+/** @deprecated Use processOne */
+export async function processOneJob(): Promise<ProcessResult> {
+  return processOne();
+}
+
+/** Loop processOne until idle, maxItems, or deadline. */
+export async function drainJobs(
+  maxItems = 12,
+  deadlineMs = 50000
+): Promise<DrainResult> {
+  const deadline = Date.now() + deadlineMs;
+  const results: ProcessResult[] = [];
+
+  for (let i = 0; i < maxItems; i++) {
+    if (Date.now() >= deadline) break;
+    const result = await processOne();
+    if (result.idle) {
+      return { processed: results.length, results, idle: true };
+    }
+    results.push(result);
+  }
+
+  return { processed: results.length, results, idle: false };
+}
+
+/** Fire-and-forget drain when waitUntil is available; otherwise await. */
+export async function runDrainDeferred(
+  maxItems: number,
+  deadlineMs = 50000
+): Promise<"deferred" | "awaited"> {
+  const work = drainJobs(maxItems, deadlineMs).catch((e) => {
+    console.error("drainJobs failed", e);
+  });
+
+  try {
+    const mod = await import("@vercel/functions");
+    if (typeof mod.waitUntil === "function") {
+      mod.waitUntil(work);
+      return "deferred";
+    }
+  } catch {
+    /* not on Vercel or package missing */
+  }
+
+  await work;
+  return "awaited";
 }

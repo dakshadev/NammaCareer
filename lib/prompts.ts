@@ -41,13 +41,20 @@ experience: short bullet strings for internships/jobs.
 achievements: awards, hackathons, notable results.
 Never invent facts not present in the resume.`;
 
+export const HUNT_PICK_URLS = (target: string, maxN: number) =>
+  `From these search results pick up to ${maxN} URLs most likely to list current job openings for ${target}. Prefer ATS-hosted boards and official careers pages. NEVER pick domains on the provided skip-list. Return JSON {urls:[...], reasons:[...]}.`;
+
+export const HUNT_EXTRACT_JOBS = `Extract every distinct job posting from this page text.
+Return JSON {jobs:[{role, location|null, apply_url|null (absolute), description (<=1500 chars)}]}.
+Empty jobs array if none. Do not invent postings.`;
+
 export const CHAT_JSON_PROTOCOL = `Respond ONLY with valid JSON — no markdown, no prose outside JSON.
 Either {"action":"tool","tool":"<name>","args":{...}} to call a tool, or {"action":"final","text":"..."} when ready to reply.
 Available tools:
 - fetch_url: args { "url": "https://..." }
 - get_profile: args {}
 - get_form_answers: args {}
-If the user asks you to search for new jobs, do NOT call a search tool. Reply pointing them to the "Search now" button on the Sources page.`;
+If the user asks you to search for new jobs, do NOT call a search tool. Reply pointing them to the "Hunt now" button on the Sources page.`;
 
 type JobContext = {
   company: string | null;
@@ -94,6 +101,6 @@ ${profileJson}
 You help with: understanding this JD, checking fit, drafting application answers, interview prep for THIS role, and questions about the company.
 Be concise and concrete. Ground all personal claims in the profile — never invent facts about the candidate.
 Never invent facts about the company; use fetch_url on source_url or user-provided URLs when you need external content.
-If the user asks to search for jobs, tell them to use the "Search now" button on the Sources page (chat cannot search — quota is limited).
+If the user asks to search for jobs, tell them to use the "Hunt now" button on the Sources page (chat cannot hunt — use Sources).
 ${useJsonProtocol ? `\n${CHAT_JSON_PROTOCOL}` : ""}`;
 };

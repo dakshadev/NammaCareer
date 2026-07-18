@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useCallback, useState } from "react";
-import { jobScoreClass } from "@/components/JobCard";
+import { jobScoreClass, scoreRingColor } from "@/components/JobCard";
 import { SourceBadge } from "@/components/SourceBadge";
 import type { Job, JobStatus } from "@/lib/types";
 
@@ -64,6 +64,35 @@ function sortJobs(jobs: Job[], columnId: string) {
   );
 }
 
+function MiniScore({ score }: { score: number | null }) {
+  const value = score ?? 0;
+  const r = 10;
+  const c = 2 * Math.PI * r;
+  const pct = Math.max(0, Math.min(100, value)) / 100;
+  const color = scoreRingColor(score);
+  return (
+    <div className="relative h-7 w-7 shrink-0">
+      <svg viewBox="0 0 28 28" className="h-7 w-7 -rotate-90">
+        <circle cx="14" cy="14" r={r} fill="none" stroke="var(--border)" strokeWidth="1.5" />
+        <circle
+          cx="14"
+          cy="14"
+          r={r}
+          fill="none"
+          stroke={color}
+          strokeWidth="1.5"
+          strokeDasharray={`${c * pct} ${c * (1 - pct)}`}
+        />
+      </svg>
+      <span
+        className={`absolute inset-0 flex items-center justify-center font-mono text-[10px] tabular-nums ${jobScoreClass(score)}`}
+      >
+        {score ?? "—"}
+      </span>
+    </div>
+  );
+}
+
 type Props = {
   initialJobs: Job[];
 };
@@ -107,13 +136,22 @@ export function KanbanBoard({ initialJobs }: Props) {
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ status: newStatus }),
         });
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.error ?? "Update failed");
+        let data: { error?: string; job?: Job } = {};
+        try {
+          data = await res.json();
+        } catch {
+          data = {};
+        }
+        if (!res.ok) {
+          throw new Error(
+            `${res.status}: ${data.error ?? res.statusText ?? "Update failed"}`
+          );
+        }
         setJobs((list) => {
           if (newStatus === "declined") {
             return list.filter((j) => j.id !== job.id);
           }
-          return list.map((j) => (j.id === job.id ? data.job : j));
+          return list.map((j) => (j.id === job.id ? (data.job as Job) : j));
         });
       } catch (e) {
         setJobs(prev);
@@ -126,7 +164,7 @@ export function KanbanBoard({ initialJobs }: Props) {
   );
 
   return (
-    <div className="mt-8 grid grid-cols-1 gap-4 xl:grid-cols-4">
+    <div className="mt-8 grid grid-cols-1 gap-3 xl:grid-cols-4">
       {COLUMNS.map((col) => {
         const colJobs = sortJobs(
           jobs.filter((j) => col.statuses.includes(j.status)),
@@ -136,23 +174,25 @@ export function KanbanBoard({ initialJobs }: Props) {
         return (
           <section
             key={col.id}
-            className="flex min-h-[200px] flex-col rounded-lg border border-ink/10 bg-white/40 p-3"
+            className="flex min-h-[200px] flex-col rounded-card border border-border bg-bg p-3"
           >
             <header className="mb-3 flex items-center justify-between px-1">
-              <h2 className="text-sm font-semibold text-ink">{col.title}</h2>
-              <span className="rounded-full bg-ink/10 px-2 py-0.5 text-xs text-ink-muted">
+              <h2 className="font-mono text-[11px] font-medium uppercase tracking-wider text-ink-muted">
+                {col.title}
+              </h2>
+              <span className="font-mono text-xs tabular-nums text-ink-muted">
                 {colJobs.length}
               </span>
             </header>
 
-            <div className="flex flex-1 flex-col gap-3">
+            <div className="flex flex-1 flex-col gap-2">
               {colJobs.length === 0 ? (
-                <p className="py-6 text-center text-sm text-ink-muted/60">—</p>
+                <p className="py-6 text-center font-mono text-xs text-ink-muted">—</p>
               ) : (
                 colJobs.map((job) => (
                   <article
                     key={job.id}
-                    className="cursor-pointer rounded-lg border border-ink/10 bg-white/80 p-3 shadow-sm backdrop-blur-sm transition hover:border-ink/20"
+                    className="cursor-pointer rounded-card border border-border bg-surface p-3 transition-colors hover:bg-surface-2"
                     onClick={(e) => {
                       if (
                         (e.target as HTMLElement).closest("select, option")
@@ -164,27 +204,23 @@ export function KanbanBoard({ initialJobs }: Props) {
                   >
                     <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0 flex-1">
-                        <p className="truncate font-medium text-ink">
+                        <p className="truncate font-display text-ink">
                           {job.company ?? "Unknown"}
                         </p>
                         <p className="truncate text-sm text-ink-muted">
                           {job.role ?? "Role TBD"}
                         </p>
                       </div>
-                      <span
-                        className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-medium ${jobScoreClass(job.match_score)}`}
-                      >
-                        {job.match_score ?? "—"}
-                      </span>
+                      <MiniScore score={job.match_score} />
                     </div>
 
                     <div className="mt-2 flex flex-wrap items-center gap-2">
                       <SourceBadge source={job.source} />
-                      <span className="text-xs text-ink-muted">
-                        {daysInStatus(job)}d here
+                      <span className="font-mono text-[10px] text-ink-muted">
+                        {daysInStatus(job)}D HERE
                       </span>
                       {col.id === "offer_closed" && (
-                        <span className="rounded bg-ink/10 px-1.5 py-0.5 text-xs capitalize text-ink-muted">
+                        <span className="rounded-control bg-surface-2 px-1.5 py-0.5 font-mono text-[10px] uppercase text-ink-muted">
                           {job.status}
                         </span>
                       )}
@@ -192,9 +228,9 @@ export function KanbanBoard({ initialJobs }: Props) {
 
                     {job.status === "interview" && job.interview_at && (
                       <p
-                        className={`mt-2 text-xs ${
+                        className={`mt-2 font-mono text-[11px] ${
                           isInterviewSoon(job.interview_at)
-                            ? "font-medium text-red-700"
+                            ? "font-medium text-bad"
                             : "text-ink-muted"
                         }`}
                       >
@@ -209,7 +245,7 @@ export function KanbanBoard({ initialJobs }: Props) {
                         onChange={(e) =>
                           patchStatus(job, e.target.value as JobStatus)
                         }
-                        className="w-full rounded border border-ink/15 bg-white px-2 py-1 text-xs text-ink disabled:opacity-50"
+                        className="w-full rounded-control border border-border bg-surface-2 px-2 py-1 text-xs text-ink disabled:opacity-50"
                       >
                         {PIPELINE_STATUSES.map((s) => (
                           <option key={s} value={s}>
@@ -220,7 +256,7 @@ export function KanbanBoard({ initialJobs }: Props) {
                     </div>
 
                     {errors[job.id] && (
-                      <p className="mt-2 text-xs text-red-700">{errors[job.id]}</p>
+                      <p className="mt-2 text-xs text-bad">{errors[job.id]}</p>
                     )}
                   </article>
                 ))

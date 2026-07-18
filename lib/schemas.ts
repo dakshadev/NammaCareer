@@ -4,7 +4,7 @@ export const EmailClassification = z.object({
   is_placement_related: z.boolean(),
   confidence: z.number().min(0).max(1),
   contains_job_posting: z.boolean(),
-  doc_links: z.array(z.string()),
+  doc_links: z.array(z.string()).default([]),
 });
 
 const nullableString = z.preprocess(
@@ -116,6 +116,22 @@ export const ResumeParsed = z.object({
 export const LlmPing = z.object({
   ok: z.literal(true),
   ping: z.string(),
+});
+
+export const HuntPickUrls = z.object({
+  urls: z.array(z.string()),
+  reasons: z.array(z.string()).default([]),
+});
+
+export const HuntExtractedJob = z.object({
+  role: z.string(),
+  location: nullableString,
+  apply_url: nullableString,
+  description: z.string(),
+});
+
+export const HuntExtractJobs = z.object({
+  jobs: z.array(HuntExtractedJob).default([]),
 });
 
 export const ChatAction = z.discriminatedUnion("action", [

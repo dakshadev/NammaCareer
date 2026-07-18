@@ -1,19 +1,109 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { ResumeParsedType } from "@/lib/schemas";
 
 type IngestType = "email" | "jd" | "url";
 
+type Heartbeat = {
+  last_run_at: string | null;
+  last_result: string | null;
+  next_run_at: string | null;
+  ingested: number;
+  errors: number;
+  note?: string | null;
+};
+
+type EmailVerdict = {
+  id: string;
+  subject: string;
+  status: string;
+  placement: boolean;
+  label: string;
+  created_at: string;
+};
+
+type WatchCompany = {
+  id: string;
+  company: string;
+  last_checked_at: string | null;
+};
+
+type HuntStep = { t: string; action: string; detail: string };
+
+type HuntRun = {
+  id: string;
+  started_at: string;
+  finished_at: string | null;
+  target: string;
+  kind: string;
+  steps: HuntStep[];
+  jobs_found: number;
+  jobs_inserted: number;
+  status: string;
+};
+
 type SourceStatus = {
-  gmail: { configured: boolean; ingested_today: number; last_poll_at: string | null };
-  notion: { configured: boolean; active_companies: number };
+  gmail: {
+    configured: boolean;
+    ingested_today: number;
+    last_poll_at: string | null;
+    missing?: string[];
+    setup_hints?: Record<string, string>;
+    heartbeat?: Heartbeat;
+    recent_verdicts?: EmailVerdict[];
+  };
+  notion: {
+    configured: boolean;
+    active_companies: number;
+    companies?: WatchCompany[];
+    heartbeat?: Heartbeat;
+  };
   search: {
     configured: boolean;
     preferences: { roles: string[]; locations: string[] };
+    jobs_ingested_today?: number;
+    last_quota_call?: { called_at: string; kind: string; query: string | null } | null;
+    quota_table_error?: string | null;
+    heartbeat?: Heartbeat;
   };
 };
+
+function formatWhen(iso: string | null | undefined) {
+  if (!iso) return "never";
+  return new Date(iso).toLocaleString();
+}
+
+function HeartbeatLine({ hb, fallbackNext }: { hb?: Heartbeat; fallbackNext?: string }) {
+  return (
+    <p className="mt-3 font-mono text-[10px] leading-relaxed text-ink-muted">
+      Last: {formatWhen(hb?.last_run_at)}
+      {hb?.last_result ? ` · ${hb.last_result}` : ""}
+      <br />
+      Next: {formatWhen(hb?.next_run_at ?? null)}
+      {!hb?.next_run_at && fallbackNext ? ` (${fallbackNext})` : ""}
+    </p>
+  );
+}
+
+function HuntLog({ steps }: { steps: HuntStep[] }) {
+  return (
+    <pre className="max-h-56 overflow-auto rounded-control border border-border bg-[#0d1117] p-3 font-mono text-[11px] leading-relaxed text-[#7ee787]">
+      {(steps ?? []).length === 0 ? (
+        <span className="text-ink-muted">waiting for steps…</span>
+      ) : (
+        steps.map((s, i) => (
+          <div key={`${s.t}-${i}`}>
+            <span className="text-[#8b949e]">{s.t.slice(11, 19)}</span>{" "}
+            <span className="text-[#79c0ff]">{s.action}</span>{" "}
+            <span>{s.detail}</span>
+          </div>
+        ))
+      )}
+    </pre>
+  );
+}
 
 export default function SourcesPage() {
   const router = useRouter();
@@ -39,15 +129,64 @@ export default function SourcesPage() {
   const [manualCompanyLoading, setManualCompanyLoading] = useState(false);
   const [manualCompanyMsg, setManualCompanyMsg] = useState<string | null>(null);
 
-  const [searchQuery, setSearchQuery] = useState("");
-  const [searchLoading, setSearchLoading] = useState(false);
-  const [searchMsg, setSearchMsg] = useState<string | null>(null);
+  const [huntOpen, setHuntOpen] = useState(false);
+  const [huntLoading, setHuntLoading] = useState(false);
+  const [huntMsg, setHuntMsg] = useState<string | null>(null);
+  const [liveRun, setLiveRun] = useState<HuntRun | null>(null);
+  const [recentRuns, setRecentRuns] = useState<HuntRun[]>([]);
+  const [expandedRun, setExpandedRun] = useState<string | null>(null);
+  const [watchCompanies, setWatchCompanies] = useState<WatchCompany[]>([]);
   const [quota, setQuota] = useState<{
-    weekly_used: number;
-    weekly_limit: number;
-    manual_allowed: boolean;
-    manual_next_allowed_at?: string;
+    daily_used: number;
+    daily_limit: number;
+    allowed: boolean;
+    next_allowed_at?: string;
   } | null>(null);
+
+  const huntPollRef = useRef<ReturnType<typeof setInterval> | null>(null);
+
+  function stopHuntPoll() {
+    if (huntPollRef.current) clearInterval(huntPollRef.current);
+    huntPollRef.current = null;
+  }
+
+  function startHuntPoll(runId: string) {
+    stopHuntPoll();
+    huntPollRef.current = setInterval(async () => {
+      try {
+        const res = await fetch(`/api/search/manual?run_id=${runId}`);
+        const data = await res.json();
+        if (!res.ok || !data.run) return;
+        setLiveRun(data.run);
+        if (data.run.finished_at) {
+          stopHuntPoll();
+          refreshHuntMeta();
+        }
+      } catch {
+        /* ignore */
+      }
+    }, 800);
+  }
+
+  async function refreshHuntMeta() {
+    try {
+      const res = await fetch("/api/search/manual");
+      const data = await res.json();
+      if (!res.ok) return;
+      if (data.configured != null) {
+        setQuota({
+          daily_used: data.daily_used ?? data.weekly_used ?? 0,
+          daily_limit: data.daily_limit ?? data.weekly_limit ?? 30,
+          allowed: data.allowed ?? data.manual_allowed ?? true,
+          next_allowed_at: data.next_allowed_at ?? data.manual_next_allowed_at,
+        });
+      }
+      if (Array.isArray(data.runs)) setRecentRuns(data.runs);
+      if (Array.isArray(data.companies)) setWatchCompanies(data.companies);
+    } catch {
+      /* ignore */
+    }
+  }
 
   useEffect(() => {
     fetch("/api/profile")
@@ -69,16 +208,17 @@ export default function SourcesPage() {
         const locs = data.search?.preferences?.locations ?? ["Bengaluru", "Remote"];
         setRolesText(roles.join(", "));
         setLocationsText(locs.join(", "));
-        setSearchQuery(`${roles[0] ?? "AI intern"} ${locs[0] ?? "Bengaluru"}`);
+        if (Array.isArray(data.notion?.companies)) {
+          setWatchCompanies(data.notion.companies);
+        }
       })
       .catch((e) => setError(String(e)));
 
-    fetch("/api/search/manual")
-      .then(async (res) => {
-        const data = await res.json();
-        if (res.ok && data.configured) setQuota(data);
-      })
-      .catch(() => {});
+    refreshHuntMeta();
+
+    return () => {
+      stopHuntPoll();
+    };
   }, []);
 
   async function handleParse() {
@@ -142,7 +282,13 @@ export default function SourcesPage() {
       setManualFundedDate("");
       const statusRes = await fetch("/api/sources/status");
       const statusData = await statusRes.json();
-      if (statusRes.ok) setSourceStatus(statusData);
+      if (statusRes.ok) {
+        setSourceStatus(statusData);
+        if (Array.isArray(statusData.notion?.companies)) {
+          setWatchCompanies(statusData.notion.companies);
+        }
+      }
+      refreshHuntMeta();
     } catch (e) {
       setError(String(e));
     } finally {
@@ -155,39 +301,91 @@ export default function SourcesPage() {
     return new Date(iso).toLocaleString();
   }
 
-  async function handleManualSearch() {
-    setSearchLoading(true);
-    setSearchMsg(null);
+  async function runHunt(opts: {
+    mode: "company" | "preferences";
+    company?: string;
+    watchlist_id?: string;
+    role?: string;
+    location?: string;
+  }) {
+    setHuntOpen(false);
+    setHuntLoading(true);
+    setHuntMsg(null);
     setError(null);
+    setLiveRun(null);
+
     try {
+      const startRes = await fetch("/api/search/manual", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ phase: "start", ...opts }),
+      });
+      const startData = await startRes.json();
+      if (!startRes.ok) throw new Error(startData.error ?? "Failed to start hunt");
+
+      const runId = startData.run_id as string;
+      setLiveRun({
+        id: runId,
+        started_at: new Date().toISOString(),
+        finished_at: null,
+        target: startData.target,
+        kind: opts.mode,
+        steps: [],
+        jobs_found: 0,
+        jobs_inserted: 0,
+        status: "ok",
+      });
+      startHuntPoll(runId);
+      setHuntMsg(`Hunting ${startData.target}…`);
+
       const res = await fetch("/api/search/manual", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ query: searchQuery }),
+        body: JSON.stringify({ ...opts, run_id: runId }),
       });
       const data = await res.json();
+
       if (res.status === 429) {
         setQuota((q) =>
           q
             ? {
                 ...q,
-                manual_allowed: false,
-                manual_next_allowed_at: data.next_allowed_at,
-                weekly_used: data.weekly_used ?? q.weekly_used,
+                allowed: false,
+                next_allowed_at: data.next_allowed_at,
+                daily_used: data.daily_used ?? q.daily_used,
               }
             : q
         );
-        throw new Error(data.reason ?? "Manual search quota spent");
+        throw new Error(data.reason ?? "Tavily daily quota spent");
       }
-      if (!res.ok) throw new Error(data.error ?? "Search failed");
-      setSearchMsg(data.message ?? `${data.jobs_inserted} new jobs sent to processing`);
-      const quotaRes = await fetch("/api/search/manual");
-      const quotaData = await quotaRes.json();
-      if (quotaRes.ok && quotaData.configured) setQuota(quotaData);
+      if (!res.ok) throw new Error(data.error ?? "Hunt failed");
+
+      setHuntMsg(
+        data.message ??
+          `Found ${data.jobs_found ?? 0} · inserted ${data.jobs_inserted ?? 0} → screening…`
+      );
+
+      // Final poll refresh
+      const finalRes = await fetch(`/api/search/manual?run_id=${runId}`);
+      const finalData = await finalRes.json();
+      if (finalRes.ok && finalData.run) setLiveRun(finalData.run);
+
+      await refreshHuntMeta();
+
+      if (data.drain_mode === "awaited") {
+        setHuntMsg(
+          `Done · found ${data.jobs_found ?? 0} · inserted ${data.jobs_inserted ?? 0} · screened`
+        );
+      } else {
+        setHuntMsg(
+          `Done · found ${data.jobs_found ?? 0} · inserted ${data.jobs_inserted ?? 0} · screening in background`
+        );
+      }
     } catch (e) {
       setError(String(e));
     } finally {
-      setSearchLoading(false);
+      stopHuntPoll();
+      setHuntLoading(false);
     }
   }
 
@@ -218,6 +416,11 @@ export default function SourcesPage() {
     }
   }
 
+  const cardClass = "rounded-card border border-border bg-surface p-4";
+  const prefs = sourceStatus?.search.preferences;
+  const prefRole = prefs?.roles?.[0] ?? "AI intern";
+  const prefLoc = prefs?.locations?.[0] ?? "Bengaluru";
+
   return (
     <div className="px-4 py-8 sm:px-10 sm:py-12">
       <h1 className="font-display text-3xl text-ink">Sources</h1>
@@ -226,10 +429,10 @@ export default function SourcesPage() {
       </p>
 
       {configured === false && (
-        <p className="mt-6 rounded-md border border-accent/30 bg-accent-soft/40 px-4 py-3 text-sm text-ink">
+        <p className="mt-6 rounded-control border border-border bg-chip px-4 py-3 text-sm text-ink">
           Supabase is not configured yet. Add your project URL and service role key
-          to <code className="text-xs">.env.local</code>, run{" "}
-          <code className="text-xs">supabase/schema.sql</code> in the SQL editor, then
+          to <code className="font-mono text-xs">.env.local</code>, run{" "}
+          <code className="font-mono text-xs">supabase/schema.sql</code> in the SQL editor, then
           restart the dev server.
         </p>
       )}
@@ -237,110 +440,259 @@ export default function SourcesPage() {
       <section className="mt-10 max-w-3xl">
         <h2 className="font-display text-xl text-ink">Connections</h2>
         <div className="mt-4 grid gap-4 sm:grid-cols-3">
-          <div className="rounded-lg border border-ink/10 bg-white/60 p-4">
-            <p className="text-sm font-medium text-ink">Gmail</p>
-            <p className="mt-1 text-xs text-ink-muted">
+          <div className={cardClass}>
+            <p className="font-display text-sm text-ink">Gmail</p>
+            <p className="mt-1 font-mono text-[10px] uppercase tracking-wider text-ink-muted">
               {sourceStatus?.gmail.configured ? "Connected" : "Not configured"}
             </p>
+            {!sourceStatus?.gmail.configured &&
+              (sourceStatus?.gmail.missing?.length ?? 0) > 0 && (
+                <ul className="mt-2 space-y-2 text-xs text-warn">
+                  {sourceStatus!.gmail.missing!.map((key) => (
+                    <li key={key}>
+                      <span className="font-medium">Missing {key}.</span>{" "}
+                      {sourceStatus!.gmail.setup_hints?.[key] ??
+                        "Add it in Vercel → Settings → Environment Variables, then redeploy."}
+                    </li>
+                  ))}
+                </ul>
+              )}
             <p className="mt-2 text-sm text-ink-muted">
               Today: {sourceStatus?.gmail.ingested_today ?? 0} emails
             </p>
-            {sourceStatus?.gmail.last_poll_at && (
-              <p className="mt-1 text-xs text-ink-muted">
-                Last: {new Date(sourceStatus.gmail.last_poll_at).toLocaleString()}
-              </p>
+            <HeartbeatLine hb={sourceStatus?.gmail.heartbeat} fallbackNext="every ~10 min" />
+            {(sourceStatus?.gmail.recent_verdicts?.length ?? 0) > 0 && (
+              <div className="mt-3 space-y-1.5 border-t border-border pt-3">
+                <p className="font-mono text-[10px] uppercase tracking-wider text-ink-muted">
+                  Last emails
+                </p>
+                {sourceStatus!.gmail.recent_verdicts!.map((v) => (
+                  <p key={v.id} className="truncate text-xs text-ink">
+                    <span className={v.placement ? "text-good" : "text-bad"}>
+                      {v.label}
+                    </span>{" "}
+                    <span className="text-ink-muted">{v.subject}</span>
+                  </p>
+                ))}
+              </div>
             )}
           </div>
-          <div className="rounded-lg border border-ink/10 bg-white/60 p-4">
-            <p className="text-sm font-medium text-ink">Notion watchlist</p>
-            <p className="mt-1 text-xs text-ink-muted">
+          <div className={cardClass}>
+            <p className="font-display text-sm text-ink">Notion watchlist</p>
+            <p className="mt-1 font-mono text-[10px] uppercase tracking-wider text-ink-muted">
               {sourceStatus?.notion.configured ? "Public page sync" : "Not configured"}
             </p>
             <p className="mt-2 text-sm text-ink-muted">
               Active: {sourceStatus?.notion.active_companies ?? 0} companies
             </p>
-            <p className="mt-3 text-xs font-medium text-ink">Add company manually</p>
+            <HeartbeatLine hb={sourceStatus?.notion.heartbeat} fallbackNext="daily 03:00 UTC" />
+            {(watchCompanies.length > 0 || (sourceStatus?.notion.companies?.length ?? 0) > 0) && (
+              <div className="mt-3 max-h-40 space-y-1.5 overflow-auto border-t border-border pt-3">
+                <p className="font-mono text-[10px] uppercase tracking-wider text-ink-muted">
+                  Companies
+                </p>
+                {(watchCompanies.length ? watchCompanies : sourceStatus?.notion.companies ?? []).map(
+                  (c) => (
+                    <div key={c.id} className="flex items-center justify-between gap-2">
+                      <span className="truncate text-xs text-ink">{c.company}</span>
+                      <button
+                        type="button"
+                        disabled={huntLoading}
+                        onClick={() =>
+                          runHunt({
+                            mode: "company",
+                            company: c.company,
+                            watchlist_id: c.id,
+                          })
+                        }
+                        className="shrink-0 text-[10px] font-medium text-accent hover:text-accent-hover disabled:opacity-50"
+                      >
+                        Hunt
+                      </button>
+                    </div>
+                  )
+                )}
+              </div>
+            )}
+            <p className="mt-3 font-mono text-[10px] uppercase tracking-wider text-ink">
+              Add company manually
+            </p>
             <input
               value={manualCompany}
               onChange={(e) => setManualCompany(e.target.value)}
               placeholder="Company name"
-              className="mt-1 w-full rounded border border-ink/15 bg-white/80 px-2 py-1 text-xs"
+              className="mt-1 w-full rounded-control border border-border bg-surface-2 px-2 py-1 text-xs text-ink"
             />
             <input
               type="date"
               value={manualFundedDate}
               onChange={(e) => setManualFundedDate(e.target.value)}
-              className="mt-2 w-full rounded border border-ink/15 bg-white/80 px-2 py-1 text-xs"
+              className="mt-2 w-full rounded-control border border-border bg-surface-2 px-2 py-1 text-xs text-ink"
             />
             <button
               type="button"
               onClick={handleAddManualCompany}
               disabled={manualCompanyLoading || !manualCompany.trim()}
-              className="mt-2 text-xs font-medium text-accent hover:underline disabled:opacity-50"
+              className="mt-2 text-xs font-medium text-accent hover:text-accent-hover disabled:opacity-50"
             >
               {manualCompanyLoading ? "Adding…" : "Add to watchlist"}
             </button>
             {manualCompanyMsg && (
-              <p className="mt-1 text-xs text-emerald-700">{manualCompanyMsg}</p>
+              <p className="mt-1 text-xs text-good">{manualCompanyMsg}</p>
             )}
           </div>
-          <div className="rounded-lg border border-ink/10 bg-white/60 p-4">
-            <p className="text-sm font-medium text-ink">JSearch</p>
-            <p className="mt-1 text-xs text-ink-muted">
-              {sourceStatus?.search.configured ? "Connected" : "Not configured"}
+          <div className={cardClass}>
+            <p className="font-display text-sm text-ink">Hunter</p>
+            <p className="mt-1 font-mono text-[10px] uppercase tracking-wider text-ink-muted">
+              {sourceStatus?.search.configured
+                ? "ATS + Tavily ready"
+                : "ATS ready · add TAVILY_API_KEY for web"}
             </p>
-            <label className="mt-2 block text-xs font-medium text-ink">Roles (comma-separated)</label>
+            <p className="mt-1 text-xs text-ink-muted">
+              Jobs today: {sourceStatus?.search.jobs_ingested_today ?? 0}
+            </p>
+            <HeartbeatLine hb={sourceStatus?.search.heartbeat} fallbackNext="daily 03:00 UTC" />
+            {sourceStatus?.search.quota_table_error && (
+              <p className="mt-2 text-xs text-bad">
+                Quota table error: {sourceStatus.search.quota_table_error}. Run the
+                `api_quota` section of supabase/schema.sql in the Supabase SQL editor.
+              </p>
+            )}
+            <label className="mt-2 block font-mono text-[10px] uppercase tracking-wider text-ink">
+              Roles
+            </label>
             <input
               value={rolesText}
               onChange={(e) => setRolesText(e.target.value)}
-              className="mt-1 w-full rounded border border-ink/15 bg-white/80 px-2 py-1 text-xs"
+              className="mt-1 w-full rounded-control border border-border bg-surface-2 px-2 py-1 text-xs text-ink"
             />
-            <label className="mt-2 block text-xs font-medium text-ink">Locations</label>
+            <label className="mt-2 block font-mono text-[10px] uppercase tracking-wider text-ink">
+              Locations
+            </label>
             <input
               value={locationsText}
               onChange={(e) => setLocationsText(e.target.value)}
-              className="mt-1 w-full rounded border border-ink/15 bg-white/80 px-2 py-1 text-xs"
+              className="mt-1 w-full rounded-control border border-border bg-surface-2 px-2 py-1 text-xs text-ink"
             />
             <button
               type="button"
               onClick={handleSavePreferences}
               disabled={prefsSaving}
-              className="mt-2 text-xs font-medium text-accent hover:underline disabled:opacity-50"
+              className="mt-2 text-xs font-medium text-accent hover:text-accent-hover disabled:opacity-50"
             >
               {prefsSaving ? "Saving…" : "Save preferences"}
             </button>
-            {prefsMsg && <p className="mt-1 text-xs text-emerald-700">{prefsMsg}</p>}
+            {prefsMsg && <p className="mt-1 text-xs text-good">{prefsMsg}</p>}
           </div>
         </div>
       </section>
 
       <section className="mt-8 max-w-2xl">
-        <h2 className="font-display text-xl text-ink">Search now</h2>
+        <h2 className="font-display text-xl text-ink">Hunter</h2>
         <p className="mt-1 text-sm text-ink-muted">
-          One manual JSearch call per day. Results are deduped and sent to processing.
+          Autonomous job hunt: ATS probe first, then web search. Soft cap{" "}
+          {quota?.daily_limit ?? 30} Tavily calls/day (no manual lockout).
         </p>
-        <input
-          value={searchQuery}
-          onChange={(e) => setSearchQuery(e.target.value)}
-          className="mt-3 w-full rounded-md border border-ink/15 bg-white/60 px-3 py-2 text-sm text-ink"
-        />
-        <p className="mt-2 text-xs text-ink-muted">
-          Weekly API budget: {quota?.weekly_used ?? 0}/{quota?.weekly_limit ?? 14} used
-          {quota && !quota.manual_allowed
-            ? ` · manual search available again ${formatQuotaTime(quota.manual_next_allowed_at)}`
-            : quota
-              ? " · manual search available now"
-              : ""}
+
+        <div className="relative mt-3 inline-block">
+          <button
+            type="button"
+            onClick={() => setHuntOpen((o) => !o)}
+            disabled={huntLoading}
+            className="btn-press rounded-control bg-accent px-5 py-2.5 text-sm font-medium text-bg hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            {huntLoading ? "Hunting…" : "Hunt now ▾"}
+          </button>
+          {huntOpen && (
+            <div className="absolute left-0 z-20 mt-1 min-w-[240px] rounded-control border border-border bg-surface shadow-lg">
+              <button
+                type="button"
+                className="block w-full px-3 py-2 text-left text-sm text-ink hover:bg-surface-2"
+                onClick={() =>
+                  runHunt({ mode: "preferences", role: prefRole, location: prefLoc })
+                }
+              >
+                Preferences · {prefRole} / {prefLoc}
+              </button>
+              <div className="border-t border-border px-3 py-1 font-mono text-[10px] uppercase tracking-wider text-ink-muted">
+                Watchlist
+              </div>
+              {(watchCompanies.length ? watchCompanies : []).length === 0 ? (
+                <p className="px-3 py-2 text-xs text-ink-muted">No active companies</p>
+              ) : (
+                (watchCompanies.length ? watchCompanies : []).map((c) => (
+                  <button
+                    key={c.id}
+                    type="button"
+                    className="block w-full px-3 py-2 text-left text-sm text-ink hover:bg-surface-2"
+                    onClick={() =>
+                      runHunt({
+                        mode: "company",
+                        company: c.company,
+                        watchlist_id: c.id,
+                      })
+                    }
+                  >
+                    {c.company}
+                  </button>
+                ))
+              )}
+            </div>
+          )}
+        </div>
+
+        <p className="mt-2 font-mono text-[10px] text-ink-muted">
+          Tavily today: {quota?.daily_used ?? 0}/{quota?.daily_limit ?? 30}
+          {quota && !quota.allowed
+            ? ` · quota resets ${formatQuotaTime(quota.next_allowed_at)}`
+            : " · manual hunts allowed"}
         </p>
-        <button
-          type="button"
-          onClick={handleManualSearch}
-          disabled={searchLoading || !searchQuery.trim() || quota?.manual_allowed === false}
-          className="mt-3 rounded-md bg-accent px-5 py-2.5 text-sm font-medium text-white transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
-        >
-          {searchLoading ? "Searching…" : "Search now"}
-        </button>
-        {searchMsg && <p className="mt-2 text-sm text-emerald-800">{searchMsg}</p>}
+
+        {huntMsg && <p className="mt-2 font-mono text-sm text-accent">{huntMsg}</p>}
+
+        {(liveRun || huntLoading) && (
+          <div className="mt-4">
+            <p className="mb-2 font-mono text-[10px] uppercase tracking-wider text-ink-muted">
+              Live hunt log
+              {liveRun ? ` · ${liveRun.target}` : ""}
+            </p>
+            <HuntLog steps={liveRun?.steps ?? []} />
+          </div>
+        )}
+
+        {recentRuns.length > 0 && (
+          <div className="mt-6">
+            <p className="font-mono text-[10px] uppercase tracking-wider text-ink-muted">
+              Last 5 runs
+            </p>
+            <ul className="mt-2 space-y-2">
+              {recentRuns.map((r) => (
+                <li key={r.id} className="rounded-control border border-border bg-surface">
+                  <button
+                    type="button"
+                    className="flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-xs text-ink"
+                    onClick={() =>
+                      setExpandedRun((id) => (id === r.id ? null : r.id))
+                    }
+                  >
+                    <span className="truncate">
+                      <span className="font-mono text-ink-muted">{r.kind}</span> · {r.target}
+                    </span>
+                    <span className="shrink-0 font-mono text-[10px] text-ink-muted">
+                      {r.status} · {r.jobs_inserted}/{r.jobs_found} ·{" "}
+                      {formatWhen(r.started_at)}
+                    </span>
+                  </button>
+                  {expandedRun === r.id && (
+                    <div className="border-t border-border p-2">
+                      <HuntLog steps={(r.steps as HuntStep[]) ?? []} />
+                    </div>
+                  )}
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
       </section>
 
       <section className="mt-10 max-w-2xl">
@@ -354,10 +706,10 @@ export default function SourcesPage() {
               key={t}
               type="button"
               onClick={() => setIngestType(t)}
-              className={`rounded-md px-3 py-1.5 text-sm font-medium capitalize ${
+              className={`rounded-control px-3 py-1.5 text-sm font-medium capitalize ${
                 ingestType === t
-                  ? "bg-accent/15 text-accent"
-                  : "bg-surface-muted text-ink-muted hover:text-ink"
+                  ? "bg-chip text-accent"
+                  : "bg-surface-2 text-ink-muted hover:text-ink"
               }`}
             >
               {t}
@@ -373,27 +725,27 @@ export default function SourcesPage() {
               ? "https://docs.google.com/document/d/..."
               : "Paste email body or job description..."
           }
-          className="mt-3 w-full resize-y rounded-md border border-ink/15 bg-white/60 px-4 py-3 text-sm text-ink placeholder:text-ink-muted/60 focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent"
+          className="mt-3 w-full resize-y rounded-control border border-border bg-surface px-4 py-3 text-sm text-ink placeholder:text-ink-muted focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent"
         />
         <button
           type="button"
           onClick={handleIngest}
           disabled={ingestLoading || !ingestContent.trim()}
-          className="mt-4 rounded-md bg-accent px-5 py-2.5 text-sm font-medium text-white transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
+          className="btn-press mt-4 rounded-control bg-accent px-5 py-2.5 text-sm font-medium text-bg hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-50"
         >
           {ingestLoading ? "Ingesting & scoring…" : "Ingest"}
         </button>
-        {ingestMsg && <p className="mt-3 text-sm text-emerald-800">{ingestMsg}</p>}
+        {ingestMsg && <p className="mt-3 text-sm text-good">{ingestMsg}</p>}
       </section>
 
-      <hr className="my-12 max-w-2xl border-ink/10" />
+      <hr className="my-12 max-w-2xl border-border" />
 
       <section className="max-w-2xl">
         <h2 className="font-display text-xl text-ink">Resume profile</h2>
         <p className="mt-1 text-sm text-ink-muted">
           Paste once — every job evaluation uses this profile.
         </p>
-        <label htmlFor="resume" className="mt-4 block text-sm font-medium text-ink">
+        <label htmlFor="resume" className="mt-4 block font-mono text-[10px] uppercase tracking-wider text-ink">
           Resume text
         </label>
         <textarea
@@ -402,29 +754,30 @@ export default function SourcesPage() {
           value={resumeRaw}
           onChange={(e) => setResumeRaw(e.target.value)}
           placeholder="Paste your full resume here..."
-          className="mt-2 w-full resize-y rounded-md border border-ink/15 bg-white/60 px-4 py-3 text-sm text-ink placeholder:text-ink-muted/60 focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent"
+          className="mt-2 w-full resize-y rounded-control border border-border bg-surface px-4 py-3 text-sm text-ink placeholder:text-ink-muted focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent"
         />
         <button
           type="button"
           onClick={handleParse}
           disabled={loading || !resumeRaw.trim()}
-          className="mt-4 rounded-md bg-accent px-5 py-2.5 text-sm font-medium text-white transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
+          className="btn-press mt-4 rounded-control bg-accent px-5 py-2.5 text-sm font-medium text-bg hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-50"
         >
           {loading ? "Parsing…" : "Parse & save"}
         </button>
       </section>
 
-      {error && <p className="mt-4 text-sm text-red-700">{error}</p>}
+      {error && <p className="mt-4 text-sm text-bad">{error}</p>}
 
       {parsed && (
         <div className="mt-10 max-w-2xl">
           <h2 className="font-display text-xl text-ink">{parsed.name}</h2>
-          <p className="mt-4 text-sm font-medium text-ink">Skills</p>
+          <p className="mt-4 font-mono text-[10px] uppercase tracking-wider text-ink">Skills</p>
           <p className="mt-1 text-sm text-ink-muted">{parsed.skills.join(" · ")}</p>
-          <p className="mt-4 text-sm font-medium text-ink">Education</p>
-          <ul className="mt-1 list-inside list-disc text-sm text-ink-muted">
+          <p className="mt-4 font-mono text-[10px] uppercase tracking-wider text-ink">Education</p>
+          <ul className="mt-1 space-y-1 text-sm text-ink-muted">
             {parsed.education.map((e) => (
               <li key={`${e.institute}-${e.degree}`}>
+                <span className="mr-1.5 text-accent">▸</span>
                 {e.degree}, {e.institute}
                 {e.cgpa ? ` — CGPA ${e.cgpa}` : ""}
               </li>
@@ -432,7 +785,9 @@ export default function SourcesPage() {
           </ul>
           {parsed.projects.length > 0 && (
             <>
-              <p className="mt-4 text-sm font-medium text-ink">Projects</p>
+              <p className="mt-4 font-mono text-[10px] uppercase tracking-wider text-ink">
+                Projects
+              </p>
               <ul className="mt-1 space-y-2 text-sm text-ink-muted">
                 {parsed.projects.map((p) => (
                   <li key={p.name}>

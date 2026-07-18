@@ -184,13 +184,13 @@ export function ApplyHelper({
                 value={formUrl}
                 onChange={(e) => setFormUrl(e.target.value)}
                 placeholder="https://docs.google.com/forms/..."
-                className="flex-1 rounded-md border border-ink/15 bg-white px-3 py-2 text-sm text-ink"
+                className="flex-1 rounded-control border border-border bg-surface-2 px-3 py-2 text-sm text-ink"
               />
               <button
                 type="button"
                 disabled={loading || !formUrl.trim()}
                 onClick={handleUrlParse}
-                className="rounded-md bg-accent px-4 py-2 text-sm font-medium text-white hover:bg-accent/90 disabled:opacity-50"
+                className="btn-press rounded-control bg-accent px-4 py-2 text-sm font-medium text-bg hover:bg-accent-hover disabled:opacity-50"
               >
                 {loading ? "Parsing…" : "Parse this form"}
               </button>
@@ -200,7 +200,7 @@ export function ApplyHelper({
           <div className="relative py-2 text-center">
             <span className="bg-surface px-3 text-sm text-ink-muted">or</span>
             <div className="absolute inset-0 flex items-center">
-              <div className="w-full border-t border-ink/10" />
+              <div className="w-full border-t border-border" />
             </div>
           </div>
 
@@ -216,7 +216,7 @@ export function ApplyHelper({
                 const file = e.target.files?.[0];
                 if (file) void handleImageUpload(file);
               }}
-              className="block w-full text-sm text-ink-muted file:mr-3 file:rounded-md file:border-0 file:bg-surface-muted file:px-3 file:py-2 file:text-sm file:text-ink"
+              className="block w-full text-sm text-ink-muted file:mr-3 file:rounded-control file:border-0 file:bg-surface-2 file:px-3 file:py-2 file:text-sm file:text-ink"
             />
             {!visionSupported && (
               <p className="text-xs text-ink-muted">
@@ -236,13 +236,13 @@ export function ApplyHelper({
                 onChange={(e) => setPastedText(e.target.value)}
                 rows={6}
                 placeholder="Paste the form questions and any option lists here…"
-                className="w-full rounded-md border border-ink/15 bg-white px-3 py-2 text-sm text-ink"
+                className="w-full rounded-control border border-border bg-surface-2 px-3 py-2 text-sm text-ink"
               />
               <button
                 type="button"
                 disabled={loading || !pastedText.trim()}
                 onClick={handleTextParse}
-                className="rounded-md border border-ink/20 bg-white px-4 py-2 text-sm font-medium text-ink hover:bg-surface-muted disabled:opacity-50"
+                className="btn-press rounded-control border border-border bg-surface px-4 py-2 text-sm font-medium text-ink hover:bg-surface-2 disabled:opacity-50"
               >
                 {loading ? "Parsing…" : "Parse pasted text"}
               </button>
@@ -253,10 +253,10 @@ export function ApplyHelper({
 
       {inlineMessage && (
         <p
-          className={`rounded-md px-4 py-3 text-sm ${
+          className={`rounded-control border border-border bg-surface-2 px-4 py-3 text-sm ${
             inlineMessage.tone === "error"
-              ? "bg-red-50 text-red-800"
-              : "bg-amber-50 text-amber-900"
+              ? "text-bad"
+              : "text-warn"
           }`}
         >
           {inlineMessage.text}
@@ -268,7 +268,7 @@ export function ApplyHelper({
           <button
             type="button"
             onClick={() => copyText(formatCopyAll(questions), "all")}
-            className="rounded-md border border-ink/20 bg-white px-3 py-1.5 text-sm font-medium text-ink hover:bg-surface-muted"
+            className="btn-press rounded-control border border-border bg-surface px-3 py-1.5 text-sm font-medium text-ink hover:bg-surface-2"
           >
             {copied === "all" ? "Copied ✓" : "Copy all"}
           </button>
@@ -277,13 +277,13 @@ export function ApplyHelper({
             {questions.map((q, i) => (
               <li
                 key={`${q.question}-${i}`}
-                className="rounded-lg border border-ink/10 bg-white/70 p-4"
+                className="rounded-card border border-border bg-surface p-4"
               >
                 <div className="flex flex-wrap items-start justify-between gap-2">
                   <p className="font-medium text-ink">
                     {i + 1}. {q.question}
                   </p>
-                  <span className="rounded bg-surface-muted px-2 py-0.5 text-xs text-ink-muted">
+                  <span className="rounded-control bg-surface-2 px-2 py-0.5 font-mono text-[10px] uppercase tracking-wider text-ink-muted">
                     {q.type}
                   </span>
                 </div>
@@ -292,14 +292,14 @@ export function ApplyHelper({
                   <p className="mt-3 text-sm text-ink-muted">📎 upload manually</p>
                 ) : (
                   <div className="mt-3">
-                    <pre className="whitespace-pre-wrap rounded-md bg-surface-muted/60 p-3 font-mono text-sm text-ink">
+                    <pre className="whitespace-pre-wrap rounded-control bg-surface-2 p-3 font-mono text-sm text-ink">
                       {q.answer}
                     </pre>
                     <div className="mt-2 flex gap-2">
                       <button
                         type="button"
                         onClick={() => copyText(q.answer, `q-${i}`)}
-                        className="rounded border border-ink/15 px-2 py-1 text-xs text-ink hover:bg-surface-muted"
+                        className="btn-press rounded-control border border-border px-2 py-1 text-xs text-ink hover:bg-surface-2"
                       >
                         {copied === `q-${i}` ? "Copied ✓" : "Copy"}
                       </button>
@@ -308,7 +308,7 @@ export function ApplyHelper({
                           type="button"
                           disabled={regenerating === i}
                           onClick={() => regenerateAnswer(i)}
-                          className="rounded border border-ink/15 px-2 py-1 text-xs text-ink hover:bg-surface-muted disabled:opacity-50"
+                          className="btn-press rounded-control border border-border px-2 py-1 text-xs text-ink hover:bg-surface-2 disabled:opacity-50"
                         >
                           {regenerating === i ? "…" : "↻ Regenerate"}
                         </button>

@@ -1,8 +1,11 @@
 import { createHash } from "crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { fetchGdoc } from "@/lib/gdocs";
+import { recordSourceRun } from "@/lib/source-runs";
 import { getSupabase } from "@/lib/supabase";
-import { processOneJob } from "@/lib/worker";
+import { drainJobById } from "@/lib/worker";
+
+export const maxDuration = 60;
 
 async function fetchUrlText(url: string): Promise<{ text: string; source_url: string }> {
   const gdoc = await fetchGdoc(url);
@@ -68,9 +71,14 @@ export async function POST(req: NextRequest) {
 
     if (error) throw error;
 
-    const steps = [];
-    steps.push(await processOneJob());
-    steps.push(await processOneJob());
+    const drain = await drainJobById(job.id, 3);
+
+    await recordSourceRun({
+      source: "manual",
+      ingested: 1,
+      errors: drain.results.some((r) => !r.idle && r.status === "error") ? 1 : 0,
+      note: `manual ${type}`,
+    });
 
     const { data: updated } = await supabase
       .from("jobs")
@@ -85,7 +93,7 @@ export async function POST(req: NextRequest) {
       role: updated?.role ?? null,
       match_score: updated?.match_score ?? null,
       error_message: updated?.error_message ?? null,
-      steps,
+      drain,
     });
   } catch (e) {
     return NextResponse.json({ error: String(e) }, { status: 500 });

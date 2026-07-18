@@ -1,8 +1,17 @@
-export type JobSource = "email" | "notion_watchlist" | "search" | "manual";
+export type JobSource =
+  | "email"
+  | "notion_watchlist"
+  | "search"
+  | "manual"
+  | "hunter_ats"
+  | "hunter_web"
+  | "hunter_search";
 
 export type JobStatus =
   | "pending"
+  | "parsed_claiming"
   | "parsed"
+  | "evaluated_claiming"
   | "evaluated"
   | "in_review"
   | "approved"

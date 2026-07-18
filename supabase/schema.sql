@@ -4,7 +4,7 @@ create table jobs (
   created_at timestamptz default now(),
 
   -- source tracking
-  source text not null check (source in ('email','notion_watchlist','search','manual')),
+  source text not null check (source in ('email','notion_watchlist','search','manual','hunter_ats','hunter_web','hunter_search')),
   source_ref text,                       -- gmail_message_id / notion page id / search result id
   source_url text,
   source_url_hash text unique,           -- md5(source_url) for dedupe; null allowed
@@ -31,7 +31,7 @@ create table jobs (
 
   -- workflow state machine
   status text not null default 'pending'
-    check (status in ('pending','parsed','evaluated','in_review',
+    check (status in ('pending','parsed_claiming','parsed','evaluated_claiming','evaluated','in_review',
                       'approved','declined','applied','interview','offer','closed','error')),
   error_message text,
 
@@ -96,10 +96,35 @@ create table profile (
   updated_at timestamptz default now()
 );
 
--- ============ API QUOTA: JSearch rate limiting ============
+-- ============ API QUOTA: Tavily search budget (soft 30/day) ============
 create table api_quota (
   id uuid primary key default gen_random_uuid(),
   called_at timestamptz default now(),
   kind text not null check (kind in ('auto','manual')),
   query text
 );
+
+-- ============ HUNT RUNS: Job Hunter step logs ============
+create table hunt_runs (
+  id uuid primary key default gen_random_uuid(),
+  started_at timestamptz not null default now(),
+  finished_at timestamptz,
+  target text not null,
+  kind text not null check (kind in ('company', 'preferences')),
+  steps jsonb not null default '[]'::jsonb,
+  jobs_found int not null default 0,
+  jobs_inserted int not null default 0,
+  status text not null default 'ok' check (status in ('ok', 'partial', 'failed'))
+);
+create index idx_hunt_runs_started on hunt_runs (started_at desc);
+
+-- ============ SOURCE RUNS: per-source heartbeat ============
+create table source_runs (
+  id uuid primary key default gen_random_uuid(),
+  source text not null,
+  ran_at timestamptz not null default now(),
+  ingested int not null default 0,
+  errors int not null default 0,
+  note text
+);
+create index idx_source_runs_source_ran on source_runs (source, ran_at desc);

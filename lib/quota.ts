@@ -5,84 +5,58 @@ export type QuotaKind = "auto" | "manual";
 export type QuotaGuardResult = {
   allowed: boolean;
   reason?: string;
-  weekly_used: number;
-  weekly_limit: 14;
+  daily_used: number;
+  daily_limit: 30;
   next_allowed_at?: string;
 };
 
-const WEEKLY_LIMIT = 14;
-const KIND_COOLDOWN_MS = 20 * 60 * 60 * 1000;
-const WEEKLY_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
+const DAILY_LIMIT = 30;
+const DAILY_WINDOW_MS = 24 * 60 * 60 * 1000;
 
-export async function canCallJSearch(kind: QuotaKind): Promise<QuotaGuardResult> {
+/** Soft cap so a bug can't drain monthly Tavily credits. No per-kind lockout. */
+export async function canCallTavily(_kind: QuotaKind): Promise<QuotaGuardResult> {
   const supabase = getSupabase();
-  const now = Date.now();
-  const twentyHoursAgo = new Date(now - KIND_COOLDOWN_MS).toISOString();
-  const sevenDaysAgo = new Date(now - WEEKLY_WINDOW_MS).toISOString();
+  const dayAgo = new Date(Date.now() - DAILY_WINDOW_MS).toISOString();
 
-  const { count: weeklyUsed, error: weeklyError } = await supabase
+  const { count: dailyUsed, error } = await supabase
     .from("api_quota")
     .select("id", { count: "exact", head: true })
-    .gte("called_at", sevenDaysAgo);
+    .gte("called_at", dayAgo);
 
-  if (weeklyError) throw new Error(weeklyError.message);
+  if (error) throw new Error(error.message);
 
-  const used = weeklyUsed ?? 0;
-  if (used >= WEEKLY_LIMIT) {
+  const used = dailyUsed ?? 0;
+  if (used >= DAILY_LIMIT) {
     const { data: oldest } = await supabase
       .from("api_quota")
       .select("called_at")
-      .gte("called_at", sevenDaysAgo)
+      .gte("called_at", dayAgo)
       .order("called_at", { ascending: true })
       .limit(1)
       .maybeSingle();
 
     const nextAllowed = oldest?.called_at
-      ? new Date(new Date(oldest.called_at).getTime() + WEEKLY_WINDOW_MS).toISOString()
+      ? new Date(new Date(oldest.called_at).getTime() + DAILY_WINDOW_MS).toISOString()
       : undefined;
 
     return {
       allowed: false,
-      reason: "weekly quota exceeded",
-      weekly_used: used,
-      weekly_limit: WEEKLY_LIMIT,
-      next_allowed_at: nextAllowed,
-    };
-  }
-
-  const { data: recentKind, error: kindError } = await supabase
-    .from("api_quota")
-    .select("called_at")
-    .eq("kind", kind)
-    .gte("called_at", twentyHoursAgo)
-    .order("called_at", { ascending: false })
-    .limit(1)
-    .maybeSingle();
-
-  if (kindError) throw new Error(kindError.message);
-
-  if (recentKind?.called_at) {
-    const nextAllowed = new Date(
-      new Date(recentKind.called_at).getTime() + KIND_COOLDOWN_MS
-    ).toISOString();
-    return {
-      allowed: false,
-      reason: `${kind} quota used`,
-      weekly_used: used,
-      weekly_limit: WEEKLY_LIMIT,
+      reason: "daily Tavily quota exceeded",
+      daily_used: used,
+      daily_limit: DAILY_LIMIT,
       next_allowed_at: nextAllowed,
     };
   }
 
   return {
     allowed: true,
-    weekly_used: used,
-    weekly_limit: WEEKLY_LIMIT,
+    daily_used: used,
+    daily_limit: DAILY_LIMIT,
   };
 }
 
-/** Reserve quota before any JSearch HTTP call. */
-export async function reserveJSearchQuota(
+/** Reserve quota before any Tavily HTTP call. */
+export async function reserveTavilyQuota(
   kind: QuotaKind,
   query: string
 ): Promise<string> {
@@ -97,23 +71,17 @@ export async function reserveJSearchQuota(
   return data.id;
 }
 
-export async function getJSearchQuotaStatus(): Promise<{
-  weekly_used: number;
-  weekly_limit: 14;
-  manual_allowed: boolean;
-  manual_next_allowed_at?: string;
-  auto_next_allowed_at?: string;
+export async function getTavilyQuotaStatus(): Promise<{
+  daily_used: number;
+  daily_limit: 30;
+  allowed: boolean;
+  next_allowed_at?: string;
 }> {
-  const [manual, auto] = await Promise.all([
-    canCallJSearch("manual"),
-    canCallJSearch("auto"),
-  ]);
-
+  const guard = await canCallTavily("manual");
   return {
-    weekly_used: manual.weekly_used,
-    weekly_limit: manual.weekly_limit,
-    manual_allowed: manual.allowed,
-    manual_next_allowed_at: manual.next_allowed_at,
-    auto_next_allowed_at: auto.next_allowed_at,
+    daily_used: guard.daily_used,
+    daily_limit: guard.daily_limit,
+    allowed: guard.allowed,
+    next_allowed_at: guard.next_allowed_at,
   };
 }

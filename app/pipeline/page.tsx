@@ -1,9 +1,12 @@
+import { unstable_noStore as noStore } from "next/cache";
 import { KanbanBoard } from "@/components/KanbanBoard";
 import { StatsStrip, type PipelineStats } from "@/components/StatsStrip";
 import { getSupabase } from "@/lib/supabase";
 import type { Job } from "@/lib/types";
 import type { Metadata } from "next";
 
+export const dynamic = "force-dynamic";
+export const revalidate = 0;
 export const metadata: Metadata = { title: "Pipeline" };
 
 const PIPELINE_STATUSES = [
@@ -15,6 +18,7 @@ const PIPELINE_STATUSES = [
 ] as const;
 
 async function loadPipelineData() {
+  noStore();
   const supabase = getSupabase();
 
   const { data: jobs, error } = await supabase
@@ -65,9 +69,14 @@ export default async function PipelinePage() {
       </div>
 
       {jobs.length === 0 ? (
-        <p className="mt-8 rounded-lg border border-dashed border-ink/20 bg-white/40 px-6 py-10 text-center text-ink-muted">
-          No jobs in the pipeline yet — approve opportunities from Review.
-        </p>
+        <div className="mt-8 px-1 py-10">
+          <p className="font-mono text-sm uppercase tracking-wider text-ink">
+            No jobs in pipeline
+          </p>
+          <p className="mt-2 text-sm text-ink-muted">
+            Approve opportunities from Review to land them here.
+          </p>
+        </div>
       ) : (
         <KanbanBoard initialJobs={jobs} />
       )}

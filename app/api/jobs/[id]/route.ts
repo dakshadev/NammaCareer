@@ -1,12 +1,17 @@
+import { unstable_noStore as noStore } from "next/cache";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { JobPatch } from "@/lib/schemas";
 import { getSupabase } from "@/lib/supabase";
 
+export const dynamic = "force-dynamic";
+export const revalidate = 0;
+
 export async function GET(
   _req: NextRequest,
   { params }: { params: { id: string } }
 ) {
+  noStore();
   try {
     const supabase = getSupabase();
     const { data: job, error } = await supabase
@@ -38,6 +43,7 @@ export async function PATCH(
   req: NextRequest,
   { params }: { params: { id: string } }
 ) {
+  noStore();
   try {
     const raw = await req.json();
     const unknown = Object.keys(raw).filter(
@@ -80,16 +86,23 @@ export async function PATCH(
     if (body.notes !== undefined) updates.notes = body.notes;
     if (body.interview_at !== undefined) updates.interview_at = body.interview_at;
 
-    const { data, error } = await supabase
+    const { data, error, status: dbStatus } = await supabase
       .from("jobs")
       .update(updates)
       .eq("id", params.id)
-      .select("*")
-      .single();
+      .select("*");
 
     if (error) throw error;
+    if (!data || data.length === 0) {
+      return NextResponse.json(
+        {
+          error: `Update matched zero rows (dbStatus=${dbStatus}). Job may be missing or write was blocked.`,
+        },
+        { status: 404 }
+      );
+    }
 
-    return NextResponse.json({ job: data });
+    return NextResponse.json({ job: data[0] });
   } catch (e) {
     return NextResponse.json({ error: String(e) }, { status: 500 });
   }

@@ -1,17 +1,16 @@
 import OpenAI from "openai";
 import { z } from "zod";
 
-const MODEL = process.env.LLM_MODEL!;
-
 function getClient() {
   const baseURL = process.env.LLM_BASE_URL;
   const apiKey = process.env.LLM_API_KEY;
+  const model = process.env.LLM_MODEL;
 
-  if (!baseURL || !apiKey || !MODEL) {
+  if (!baseURL || !apiKey || !model) {
     throw new Error("Missing LLM_BASE_URL, LLM_API_KEY, or LLM_MODEL");
   }
 
-  return new OpenAI({ baseURL, apiKey });
+  return { client: new OpenAI({ baseURL, apiKey }), model };
 }
 
 const strip = (s: string) => s.replace(/```json|```/g, "").trim();
@@ -31,9 +30,9 @@ export async function chatComplete(opts: {
   temperature?: number;
   jsonMode?: boolean;
 }): Promise<string> {
-  const llm = getClient();
-  const res = await llm.chat.completions.create({
-    model: MODEL,
+  const { client, model } = getClient();
+  const res = await client.chat.completions.create({
+    model,
     temperature: opts.temperature ?? 0.4,
     stream: false,
     ...(opts.jsonMode ? { response_format: { type: "json_object" } } : {}),
@@ -48,11 +47,11 @@ export async function zodComplete<T>(opts: {
   schema: z.ZodType<T>;
   temperature?: number;
 }): Promise<T> {
-  const llm = getClient();
+  const { client, model } = getClient();
 
   const ask = async (extra = "") => {
-    const res = await llm.chat.completions.create({
-      model: MODEL,
+    const res = await client.chat.completions.create({
+      model,
       temperature: opts.temperature ?? 0.2,
       stream: false,
       response_format: { type: "json_object" },
@@ -87,11 +86,11 @@ export async function zodCompleteWithImage<T>(opts: {
   schema: z.ZodType<T>;
   temperature?: number;
 }): Promise<T> {
-  const llm = getClient();
+  const { client, model } = getClient();
 
   const ask = async (extra = "") => {
-    const res = await llm.chat.completions.create({
-      model: MODEL,
+    const res = await client.chat.completions.create({
+      model,
       temperature: opts.temperature ?? 0.2,
       stream: false,
       response_format: { type: "json_object" },

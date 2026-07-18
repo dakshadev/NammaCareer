@@ -22,20 +22,20 @@ const STATUS_OPTIONS: JobStatus[] = [
 
 function statusPillClass(status: JobStatus) {
   const map: Partial<Record<JobStatus, string>> = {
-    approved: "bg-blue-100 text-blue-800",
-    applied: "bg-violet-100 text-violet-800",
-    interview: "bg-orange-100 text-orange-800",
-    offer: "bg-emerald-100 text-emerald-800",
-    closed: "bg-ink/10 text-ink-muted",
-    declined: "bg-red-100 text-red-800",
+    approved: "bg-chip text-accent",
+    applied: "bg-surface-2 text-ink",
+    interview: "bg-surface-2 text-warn",
+    offer: "bg-surface-2 text-good",
+    closed: "bg-surface-2 text-ink-muted",
+    declined: "bg-surface-2 text-bad",
   };
-  return map[status] ?? "bg-ink/10 text-ink-muted";
+  return map[status] ?? "bg-surface-2 text-ink-muted";
 }
 
 function eligibilityLabel(check: string | null) {
-  if (check === "eligible") return { text: "Eligible", className: "text-emerald-700" };
-  if (check === "not_eligible") return { text: "Not eligible", className: "text-red-700" };
-  return { text: "Unclear", className: "text-ink-muted" };
+  if (check === "eligible") return { text: "Eligible", className: "text-good" };
+  if (check === "not_eligible") return { text: "Not eligible", className: "text-bad" };
+  return { text: "Unclear", className: "text-warn" };
 }
 
 function toDatetimeLocal(iso: string | null) {
@@ -71,14 +71,25 @@ export function JobTabs({ job: initialJob, formAnswers, visionSupported }: Props
       setBusy(true);
       setError(null);
       try {
+        const prev = job;
         const res = await fetch(`/api/jobs/${job.id}`, {
           method: "PATCH",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(updates),
         });
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.error ?? "Update failed");
-        setJob(data.job);
+        let data: { error?: string; job?: Job } = {};
+        try {
+          data = await res.json();
+        } catch {
+          data = {};
+        }
+        if (!res.ok) {
+          setJob(prev);
+          throw new Error(
+            `${res.status}: ${data.error ?? res.statusText ?? "Update failed"}`
+          );
+        }
+        setJob(data.job as Job);
         return data.job as Job;
       } catch (e) {
         setError(String(e));
@@ -87,7 +98,7 @@ export function JobTabs({ job: initialJob, formAnswers, visionSupported }: Props
         setBusy(false);
       }
     },
-    [job.id]
+    [job]
   );
 
   const eligibility = eligibilityLabel(job.eligibility_check);
@@ -109,7 +120,8 @@ export function JobTabs({ job: initialJob, formAnswers, visionSupported }: Props
     {
       label: "Deadline",
       value: job.deadline ? (
-        <span className={deadlineHot ? "font-medium text-red-700" : undefined}>
+        <span className={deadlineHot ? "font-medium text-bad" : undefined}>
+          {deadlineHot ? "⏰ " : ""}
           {job.deadline}
         </span>
       ) : (
@@ -124,7 +136,7 @@ export function JobTabs({ job: initialJob, formAnswers, visionSupported }: Props
           href={job.apply_url}
           target="_blank"
           rel="noopener noreferrer"
-          className="text-accent hover:underline"
+          className="text-accent hover:text-accent-hover"
         >
           {job.apply_url}
         </a>
@@ -139,7 +151,7 @@ export function JobTabs({ job: initialJob, formAnswers, visionSupported }: Props
           href={job.source_url}
           target="_blank"
           rel="noopener noreferrer"
-          className="text-accent hover:underline"
+          className="text-accent hover:text-accent-hover"
         >
           View source
         </a>
@@ -155,7 +167,7 @@ export function JobTabs({ job: initialJob, formAnswers, visionSupported }: Props
         <div>
           <Link
             href="/pipeline"
-            className="text-sm text-accent hover:underline"
+            className="text-sm text-accent hover:text-accent-hover"
           >
             ← Back to pipeline
           </Link>
@@ -164,12 +176,12 @@ export function JobTabs({ job: initialJob, formAnswers, visionSupported }: Props
           </h1>
           <div className="mt-3 flex flex-wrap items-center gap-2">
             <span
-              className={`rounded-full px-3 py-1 text-sm font-medium capitalize ${statusPillClass(job.status)}`}
+              className={`rounded-control px-3 py-1 font-mono text-xs font-medium uppercase tracking-wider capitalize ${statusPillClass(job.status)}`}
             >
               {job.status.replace("_", " ")}
             </span>
             <span
-              className={`rounded-full px-3 py-1 text-sm font-medium ${jobScoreClass(job.match_score)}`}
+              className={`rounded-control px-3 py-1 font-mono text-sm font-medium tabular-nums ${jobScoreClass(job.match_score)}`}
             >
               {job.match_score != null ? `Match ${job.match_score}` : "No score"}
             </span>
@@ -178,7 +190,7 @@ export function JobTabs({ job: initialJob, formAnswers, visionSupported }: Props
         </div>
       </div>
 
-      <div className="mt-8 flex gap-1 overflow-x-auto border-b border-ink/10">
+      <div className="mt-8 flex gap-1 overflow-x-auto border-b border-border">
         {TABS.map((t) => (
           <button
             key={t}
@@ -195,14 +207,14 @@ export function JobTabs({ job: initialJob, formAnswers, visionSupported }: Props
         ))}
       </div>
 
-      {error && <p className="mt-4 text-sm text-red-700">{error}</p>}
+      {error && <p className="mt-4 text-sm text-bad">{error}</p>}
 
       {tab === "Overview" && (
         <div className="mt-8 grid gap-8 lg:grid-cols-3">
           <div className="space-y-6 lg:col-span-2">
             {job.jd_summary && (
               <section>
-                <h2 className="text-sm font-semibold uppercase tracking-wide text-ink-muted">
+                <h2 className="font-mono text-[11px] font-medium uppercase tracking-wider text-ink-muted">
                   Summary
                 </h2>
                 <p className="mt-2 text-ink">{job.jd_summary}</p>
@@ -210,7 +222,7 @@ export function JobTabs({ job: initialJob, formAnswers, visionSupported }: Props
             )}
 
             <section>
-              <h2 className="text-sm font-semibold uppercase tracking-wide text-ink-muted">
+              <h2 className="font-mono text-[11px] font-medium uppercase tracking-wider text-ink-muted">
                 Eligibility
               </h2>
               <p className={`mt-2 font-medium ${eligibility.className}`}>
@@ -230,12 +242,15 @@ export function JobTabs({ job: initialJob, formAnswers, visionSupported }: Props
 
             {reasons.length > 0 && (
               <section>
-                <h2 className="text-sm font-semibold uppercase tracking-wide text-ink-muted">
+                <h2 className="font-mono text-[11px] font-medium uppercase tracking-wider text-ink-muted">
                   Fit reasons
                 </h2>
-                <ul className="mt-2 list-inside list-disc space-y-1 text-sm text-ink-muted">
+                <ul className="mt-2 space-y-1 text-sm text-ink-muted">
                   {reasons.map((r) => (
-                    <li key={r}>{r}</li>
+                    <li key={r}>
+                      <span className="mr-1.5 text-accent">▸</span>
+                      {r}
+                    </li>
                   ))}
                 </ul>
               </section>
@@ -243,58 +258,69 @@ export function JobTabs({ job: initialJob, formAnswers, visionSupported }: Props
 
             {flags.length > 0 && (
               <section>
-                <h2 className="text-sm font-semibold uppercase tracking-wide text-ink-muted">
+                <h2 className="font-mono text-[11px] font-medium uppercase tracking-wider text-ink-muted">
                   Flags
                 </h2>
-                <div className="mt-2 space-y-1 text-sm text-amber-800">
+                <div className="mt-2 flex flex-wrap gap-1.5">
                   {flags.map((f) => (
-                    <p key={f}>{f}</p>
+                    <span
+                      key={f}
+                      className="rounded-control border border-border bg-surface-2 px-2 py-0.5 text-xs text-warn"
+                    >
+                      {f}
+                    </span>
                   ))}
                 </div>
               </section>
             )}
 
             <section>
-              <h2 className="text-sm font-semibold uppercase tracking-wide text-ink-muted">
+              <h2 className="font-mono text-[11px] font-medium uppercase tracking-wider text-ink-muted">
                 Parsed fields
               </h2>
               <dl className="mt-3 grid gap-3 sm:grid-cols-2">
                 {parsedFields.map(({ label, value }) => (
                   <div
                     key={label}
-                    className="rounded-md border border-ink/10 bg-white/50 px-3 py-2"
+                    className="rounded-control border border-border bg-surface px-3 py-2"
                   >
-                    <dt className="text-xs text-ink-muted">{label}</dt>
-                    <dd className="mt-0.5 text-sm text-ink">{value}</dd>
+                    <dt className="font-mono text-[10px] uppercase tracking-wider text-ink-muted">
+                      {label}
+                    </dt>
+                    <dd className="mt-0.5 font-mono text-sm text-ink">{value}</dd>
                   </div>
                 ))}
               </dl>
             </section>
 
             {job.raw_content && (
-              <details className="rounded-lg border border-ink/10 bg-white/40 px-4 py-3">
-                <summary className="cursor-pointer text-sm font-medium text-ink-muted">
+              <details className="rounded-card border border-border bg-surface px-4 py-3">
+                <summary className="cursor-pointer font-mono text-xs uppercase tracking-wider text-ink-muted">
                   Raw source content
                 </summary>
-                <pre className="mt-3 max-h-64 overflow-auto whitespace-pre-wrap text-xs text-ink-muted">
+                <pre className="mt-3 max-h-64 overflow-auto whitespace-pre-wrap font-mono text-xs text-ink-muted">
                   {job.raw_content}
                 </pre>
               </details>
             )}
           </div>
 
-          <aside className="space-y-5 rounded-lg border border-ink/10 bg-white/70 p-5 shadow-sm backdrop-blur-sm">
-            <h2 className="text-sm font-semibold text-ink">Actions</h2>
+          <aside className="space-y-5 rounded-card border border-border bg-surface p-5">
+            <h2 className="font-mono text-[11px] font-medium uppercase tracking-wider text-ink">
+              Actions
+            </h2>
 
             <div>
-              <label className="block text-xs text-ink-muted">Status</label>
+              <label className="block font-mono text-[10px] uppercase tracking-wider text-ink-muted">
+                Status
+              </label>
               <select
                 disabled={busy}
                 value={job.status}
                 onChange={(e) =>
                   void patchJob({ status: e.target.value })
                 }
-                className="mt-1 w-full rounded-md border border-ink/15 bg-white px-3 py-2 text-sm text-ink disabled:opacity-50"
+                className="mt-1 w-full rounded-control border border-border bg-surface-2 px-3 py-2 text-sm text-ink disabled:opacity-50"
               >
                 {statusOptions.map((s) => (
                   <option key={s} value={s}>
@@ -306,7 +332,7 @@ export function JobTabs({ job: initialJob, formAnswers, visionSupported }: Props
 
             {showInterviewInput && (
               <div>
-                <label className="block text-xs text-ink-muted">
+                <label className="block font-mono text-[10px] uppercase tracking-wider text-ink-muted">
                   Interview date & time
                 </label>
                 <input
@@ -319,13 +345,15 @@ export function JobTabs({ job: initialJob, formAnswers, visionSupported }: Props
                       interview_at: val ? new Date(val).toISOString() : null,
                     });
                   }}
-                  className="mt-1 w-full rounded-md border border-ink/15 bg-white px-3 py-2 text-sm text-ink disabled:opacity-50"
+                  className="mt-1 w-full rounded-control border border-border bg-surface-2 px-3 py-2 text-sm text-ink disabled:opacity-50"
                 />
               </div>
             )}
 
             <div>
-              <label className="block text-xs text-ink-muted">Notes</label>
+              <label className="block font-mono text-[10px] uppercase tracking-wider text-ink-muted">
+                Notes
+              </label>
               <textarea
                 value={notes}
                 onChange={(e) => {
@@ -340,10 +368,10 @@ export function JobTabs({ job: initialJob, formAnswers, visionSupported }: Props
                 }}
                 rows={5}
                 placeholder="Interview prep, recruiter contacts, follow-ups…"
-                className="mt-1 w-full rounded-md border border-ink/15 bg-white px-3 py-2 text-sm text-ink"
+                className="mt-1 w-full rounded-control border border-border bg-surface-2 px-3 py-2 text-sm text-ink"
               />
               {notesSaved && (
-                <p className="mt-1 text-xs text-emerald-700">Saved ✓</p>
+                <p className="mt-1 text-xs text-good">Saved ✓</p>
               )}
             </div>
           </aside>

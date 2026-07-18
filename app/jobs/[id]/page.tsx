@@ -5,6 +5,8 @@ import { getSupabase } from "@/lib/supabase";
 import type { FormAnswersRow, Job } from "@/lib/types";
 import type { Metadata } from "next";
 
+export const dynamic = "force-dynamic";
+
 export async function generateMetadata({
   params,
 }: {

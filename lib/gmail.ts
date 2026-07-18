@@ -63,6 +63,7 @@ function extractBody(payload: gmail_v1.Schema$MessagePart | undefined): string {
 
 export type GmailMessage = {
   id: string;
+  subject: string;
   body: string;
   snippet: string;
 };
@@ -87,8 +88,13 @@ export async function listRecentMessages(): Promise<GmailMessage[]> {
     });
     const body = extractBody(full.data.payload);
     const snippet = full.data.snippet ?? "";
+    const headers = full.data.payload?.headers ?? [];
+    const subject =
+      headers.find((h) => h.name?.toLowerCase() === "subject")?.value?.trim() ||
+      "(no subject)";
     results.push({
       id,
+      subject,
       body: body || snippet,
       snippet,
     });

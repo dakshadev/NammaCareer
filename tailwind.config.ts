@@ -9,22 +9,33 @@ const config: Config = {
   theme: {
     extend: {
       colors: {
+        bg: "var(--bg)",
         surface: {
-          DEFAULT: "#f6f3ee",
-          muted: "#ebe6de",
+          DEFAULT: "var(--surface)",
+          2: "var(--surface-2)",
         },
+        border: "var(--border)",
         ink: {
-          DEFAULT: "#1a1714",
-          muted: "#5c564e",
+          DEFAULT: "var(--text)",
+          muted: "var(--text-muted)",
         },
         accent: {
-          DEFAULT: "#c45c26",
-          soft: "#e8d4c8",
+          DEFAULT: "var(--accent)",
+          hover: "var(--accent-hover)",
         },
+        good: "var(--good)",
+        warn: "var(--warn)",
+        bad: "var(--bad)",
+        chip: "var(--chip-bg)",
       },
       fontFamily: {
-        display: ["var(--font-display)", "Georgia", "serif"],
+        display: ["var(--font-display)", "system-ui", "sans-serif"],
         body: ["var(--font-body)", "system-ui", "sans-serif"],
+        mono: ["var(--font-mono)", "ui-monospace", "monospace"],
+      },
+      borderRadius: {
+        card: "10px",
+        control: "6px",
       },
     },
   },

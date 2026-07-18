@@ -47,6 +47,40 @@ function truncate(text: string, max = MAX_TEXT): string {
   return text.slice(0, max) + "...[truncated]";
 }
 
+/** Shared page fetch for chat tools and the Job Hunter. Caps at 8k chars. */
+export async function fetchUrlText(url: string): Promise<string> {
+  const trimmed = url.trim();
+  if (!trimmed) return "FETCH_FAILED: missing url";
+
+  if (trimmed.includes("docs.google.com")) {
+    const text = await fetchGdoc(trimmed);
+    if (!text) {
+      return "FETCH_FAILED: could not fetch Google Doc (private or invalid URL)";
+    }
+    return truncate(text);
+  }
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
+  try {
+    const res = await fetch(trimmed, {
+      redirect: "follow",
+      signal: controller.signal,
+      headers: {
+        "User-Agent":
+          "Mozilla/5.0 (compatible; NammaCareer/1.0; +https://nammacareer.vercel.app)",
+      },
+    });
+    if (!res.ok) return `FETCH_FAILED: HTTP ${res.status}`;
+    const ct = res.headers.get("content-type") ?? "";
+    const body = await res.text();
+    const text = ct.includes("html") ? stripHtml(body) : body;
+    return truncate(text.trim() || "FETCH_FAILED: empty response");
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 export async function executeTool(
   name: string,
   args: Record<string, unknown>,
@@ -55,35 +89,10 @@ export async function executeTool(
   try {
     switch (name) {
       case "fetch_url": {
-        const url = String(args.url ?? "").trim();
-        if (!url) return "FETCH_FAILED: missing url";
-
-        if (url.includes("docs.google.com")) {
-          const text = await fetchGdoc(url);
-          if (!text) {
-            return "FETCH_FAILED: could not fetch Google Doc (private or invalid URL)";
-          }
-          return truncate(text);
-        }
-
-        const controller = new AbortController();
-        const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
         try {
-          const res = await fetch(url, {
-            redirect: "follow",
-            signal: controller.signal,
-            headers: {
-              "User-Agent":
-                "Mozilla/5.0 (compatible; NammaCareer/1.0; +https://nammacareer.vercel.app)",
-            },
-          });
-          if (!res.ok) return `FETCH_FAILED: HTTP ${res.status}`;
-          const ct = res.headers.get("content-type") ?? "";
-          const body = await res.text();
-          const text = ct.includes("html") ? stripHtml(body) : body;
-          return truncate(text.trim() || "FETCH_FAILED: empty response");
-        } finally {
-          clearTimeout(timer);
+          return await fetchUrlText(String(args.url ?? ""));
+        } catch (e) {
+          return `FETCH_FAILED: ${String(e)}`;
         }
       }
       case "get_profile": {
