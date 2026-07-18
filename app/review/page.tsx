@@ -23,12 +23,12 @@ export default async function ReviewPage() {
   return (
     <Suspense
       fallback={
-        <div className="flex flex-1 px-4 py-6 font-mono text-sm text-ink-muted">
+        <div className="flex h-full flex-1 px-4 py-6 font-mono text-sm text-ink-muted">
           Loading review queue…
         </div>
       }
     >
-      <div className="flex min-h-0 flex-1 flex-col">
+      <div className="flex h-full min-h-0 flex-1 flex-col overflow-hidden">
         <ReviewQueue today={today} />
       </div>
     </Suspense>

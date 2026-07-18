@@ -3,31 +3,39 @@
 @tailwind utilities;
 
 :root {
-  --bg: #f7f4ee;
-  --paper: #f7f4ee;
-  --paper-raised: #ffffff;
-  --surface: #ffffff;
-  --surface-2: #f7f4ee;
-  --border: #d9d2c4;
-  --rule: #d9d2c4;
-  --text: #191713;
-  --text-muted: #6e675c;
-  --accent: #8b2e2e;
-  --accent-hover: #6e2424;
-  --good: #3d6b35;
-  --warn: #9a6b15;
-  --bad: #a33327;
+  /* Dim editorial — warm espresso, parchment ink, terracotta accent */
+  --bg: #221f1b;
+  --surface: #2a2721;
+  --surface-2: #332f28;
+  --rule: #423d34;
+  --ink: #e7e0d2;
+  --ink-muted: #a29a8a;
+  --accent: #c97b5a;
+  --accent-hover: #d98f6e;
+  --good: #8fae7e;
+  --warn: #cfa75b;
+  --bad: #c96b5f;
+
+  /* Aliases used by existing utilities / components */
+  --paper: var(--bg);
+  --paper-raised: var(--surface);
+  --border: var(--rule);
+  --text: var(--ink);
+  --text-muted: var(--ink-muted);
   --chip-bg: transparent;
 }
 
 html {
-  color-scheme: light;
+  color-scheme: dark;
+  height: 100%;
+  overflow: hidden;
 }
 
 body {
-  color: var(--text);
+  color: var(--ink);
   background: var(--bg);
-  min-height: 100vh;
+  height: 100%;
+  overflow: hidden;
 }
 
 *:focus-visible {
@@ -101,7 +109,7 @@ body {
   font-weight: 500;
   letter-spacing: 0.08em;
   text-transform: uppercase;
-  color: var(--text-muted);
+  color: var(--ink-muted);
   padding-bottom: 0.5rem;
   border-bottom: 1px solid var(--rule);
 }

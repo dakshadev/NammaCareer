@@ -57,8 +57,8 @@ export function Sidebar() {
   }, []);
 
   return (
-    <aside className="flex w-48 shrink-0 flex-col border-r border-rule bg-paper-raised px-3 py-6 sm:w-56 sm:px-4 sm:py-8">
-      <Link href="/review" className="mb-8 block px-2 sm:mb-10">
+    <aside className="flex h-full w-48 shrink-0 flex-col overflow-hidden border-r border-rule bg-surface px-3 py-6 sm:w-56 sm:px-4 sm:py-8">
+      <Link href="/review" className="mb-8 block shrink-0 px-2 sm:mb-10">
         <span className="font-display text-xl tracking-tight text-ink sm:text-2xl">
           NammaCareer
         </span>
@@ -67,7 +67,7 @@ export function Sidebar() {
         </span>
       </Link>
 
-      <nav className="flex flex-1 flex-col gap-0.5">
+      <nav className="flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto">
         {links.map((link) => {
           const active =
             pathname === link.href || pathname.startsWith(`${link.href}/`);
@@ -78,7 +78,7 @@ export function Sidebar() {
               className={`flex items-center justify-between border-l-2 px-2.5 py-2 text-sm transition-colors ${
                 active
                   ? "border-accent font-medium text-accent"
-                  : "border-transparent text-ink-muted hover:text-ink"
+                  : "border-transparent text-ink-muted hover:bg-surface-2 hover:text-ink"
               }`}
             >
               <span className="truncate">{link.label}</span>
@@ -92,7 +92,7 @@ export function Sidebar() {
         })}
       </nav>
 
-      <div className="mt-auto border-t border-rule pt-3">
+      <div className="mt-auto shrink-0 border-t border-rule pt-3">
         <Link
           href="/settings"
           className={`flex items-center gap-2.5 px-2 py-2 transition-colors ${
@@ -102,7 +102,7 @@ export function Sidebar() {
           }`}
         >
           <span
-            className="flex h-8 w-8 shrink-0 items-center justify-center border border-rule bg-paper font-mono text-[11px] font-medium text-ink"
+            className="flex h-8 w-8 shrink-0 items-center justify-center border border-rule bg-bg font-mono text-[11px] font-medium text-ink"
             aria-hidden
           >
             {initials(name)}

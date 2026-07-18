@@ -70,16 +70,23 @@ export default async function PipelinePage() {
   ]);
 
   return (
-    <PageShell dense>
-      <TodayStrip data={today} />
+    <PageShell
+      dense
+      className="flex h-full min-h-0 flex-col overflow-hidden"
+    >
+      <div className="shrink-0">
+        <TodayStrip data={today} />
+      </div>
 
-      <h1 className="font-display text-xl text-ink sm:text-2xl">Pipeline</h1>
-      <p className="mt-1 text-sm text-ink-muted">
-        Track approved jobs through applied, interview, and offer stages.
-      </p>
+      <div className="shrink-0">
+        <h1 className="font-display text-xl text-ink sm:text-2xl">Pipeline</h1>
+        <p className="mt-1 text-sm text-ink-muted">
+          Track approved jobs through applied, interview, and offer stages.
+        </p>
 
-      <div className="mt-4">
-        <StatsStrip stats={stats} />
+        <div className="mt-4">
+          <StatsStrip stats={stats} />
+        </div>
       </div>
 
       {jobs.length === 0 ? (
@@ -92,8 +99,8 @@ export default async function PipelinePage() {
           </p>
         </div>
       ) : (
-        <div className="mt-4 flex gap-3">
-          <div className="min-w-0 flex-1">
+        <div className="mt-4 flex min-h-0 flex-1 gap-3 overflow-hidden">
+          <div className="min-h-0 min-w-0 flex-1 overflow-auto">
             <KanbanBoard initialJobs={jobs} />
           </div>
           <UpNextRail jobs={jobs} />

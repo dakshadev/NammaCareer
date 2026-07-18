@@ -387,7 +387,7 @@ export function ReviewQueue({ today }: Props) {
 
   if (loading) {
     return (
-      <PageShell dense>
+      <PageShell dense className="flex h-full min-h-0 flex-col">
         <p className="font-mono text-sm text-ink-muted">Loading review queue…</p>
       </PageShell>
     );
@@ -692,20 +692,22 @@ export function ReviewQueue({ today }: Props) {
   return (
     <PageShell
       dense
-      className="flex min-h-0 flex-1 flex-col lg:overflow-hidden"
+      className="flex h-full min-h-0 flex-col overflow-hidden"
     >
-      <TodayStrip data={today} />
+      <div className="shrink-0">
+        <TodayStrip data={today} />
+      </div>
 
       <div className="hidden min-h-0 flex-1 gap-0 overflow-hidden border border-rule lg:flex">
-        <div className="flex w-[380px] shrink-0 flex-col border-r border-rule bg-paper-raised p-3">
+        <div className="flex h-full w-[380px] shrink-0 flex-col overflow-hidden border-r border-rule bg-surface p-3">
           {listPane}
         </div>
-        <div className="flex min-w-0 flex-1 flex-col overflow-hidden bg-paper p-4">
+        <div className="flex h-full min-w-0 flex-1 flex-col overflow-hidden bg-bg p-4">
           {detailPane}
         </div>
       </div>
 
-      <div className="flex min-h-0 flex-1 flex-col lg:hidden">
+      <div className="flex min-h-0 flex-1 flex-col overflow-hidden lg:hidden">
         {listPane}
       </div>
     </PageShell>
