@@ -34,27 +34,40 @@ function eligibilityLabel(check: string | null) {
   return { text: "Unclear", className: "text-warn" };
 }
 
-function ScoreRing({ score }: { score: number | null }) {
+export function ScoreRing({
+  score,
+  size = 44,
+}: {
+  score: number | null;
+  size?: number;
+}) {
   const value = score ?? 0;
+  const vb = 40;
   const r = 16;
   const c = 2 * Math.PI * r;
   const pct = Math.max(0, Math.min(100, value)) / 100;
   const color = scoreRingColor(score);
+  const textClass =
+    size <= 28
+      ? "text-[9px]"
+      : size <= 36
+        ? "text-[10px]"
+        : "text-sm";
 
   return (
-    <div className="relative h-11 w-11 shrink-0">
-      <svg viewBox="0 0 40 40" className="h-11 w-11 -rotate-90">
+    <div className="relative shrink-0" style={{ width: size, height: size }}>
+      <svg viewBox={`0 0 ${vb} ${vb}`} className="h-full w-full -rotate-90">
         <circle
-          cx="20"
-          cy="20"
+          cx={vb / 2}
+          cy={vb / 2}
           r={r}
           fill="none"
           stroke="var(--border)"
           strokeWidth="2"
         />
         <circle
-          cx="20"
-          cy="20"
+          cx={vb / 2}
+          cy={vb / 2}
           r={r}
           fill="none"
           stroke={color}
@@ -64,7 +77,7 @@ function ScoreRing({ score }: { score: number | null }) {
         />
       </svg>
       <span
-        className={`absolute inset-0 flex items-center justify-center font-mono text-sm font-medium tabular-nums ${jobScoreClass(score)}`}
+        className={`absolute inset-0 flex items-center justify-center font-mono font-medium tabular-nums ${textClass} ${jobScoreClass(score)}`}
       >
         {score != null ? score : "—"}
       </span>

@@ -416,20 +416,22 @@ export default function SourcesPage() {
     }
   }
 
-  const cardClass = "rounded-card border border-border bg-surface p-4";
+  const cardClass = "rounded-card border border-border bg-surface p-3";
   const prefs = sourceStatus?.search.preferences;
   const prefRole = prefs?.roles?.[0] ?? "AI intern";
   const prefLoc = prefs?.locations?.[0] ?? "Bengaluru";
 
   return (
-    <div className="px-4 py-8 sm:px-10 sm:py-12">
-      <h1 className="font-display text-3xl text-ink">Sources</h1>
-      <p className="mt-3 max-w-xl text-ink-muted">
-        Paste opportunities manually for the live demo. Resume powers every evaluation.
+    <div className="mx-auto w-full max-w-[1400px] px-4 py-6 sm:px-8 sm:py-8">
+      <h1 className="font-display text-2xl text-ink sm:text-3xl">
+        Activity & Sources
+      </h1>
+      <p className="mt-2 max-w-xl text-sm text-ink-muted">
+        Hunt, heartbeats, and ingest — ops surface for every source.
       </p>
 
       {configured === false && (
-        <p className="mt-6 rounded-control border border-border bg-chip px-4 py-3 text-sm text-ink">
+        <p className="mt-4 rounded-control border border-border bg-chip px-3 py-2.5 text-sm text-ink">
           Supabase is not configured yet. Add your project URL and service role key
           to <code className="font-mono text-xs">.env.local</code>, run{" "}
           <code className="font-mono text-xs">supabase/schema.sql</code> in the SQL editor, then
@@ -437,9 +439,125 @@ export default function SourcesPage() {
         </p>
       )}
 
-      <section className="mt-10 max-w-3xl">
-        <h2 className="font-display text-xl text-ink">Connections</h2>
-        <div className="mt-4 grid gap-4 sm:grid-cols-3">
+      {/* 1. Hunter first — most-watched */}
+      <section className="mt-6 max-w-2xl">
+        <h2 className="font-display text-lg text-ink">Hunter</h2>
+        <p className="mt-1 text-sm text-ink-muted">
+          Autonomous job hunt: ATS probe first, then web search. Soft cap{" "}
+          {quota?.daily_limit ?? 30} Tavily calls/day (no manual lockout).
+        </p>
+
+        <div className="relative mt-3 inline-block">
+          <button
+            type="button"
+            onClick={() => setHuntOpen((o) => !o)}
+            disabled={huntLoading}
+            className="btn-press rounded-control bg-accent px-4 py-2 text-sm font-medium text-bg hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            {huntLoading ? "Hunting…" : "Hunt now ▾"}
+          </button>
+          {huntOpen && (
+            <div className="absolute left-0 z-20 mt-1 min-w-[240px] rounded-control border border-border bg-surface shadow-lg">
+              <button
+                type="button"
+                className="block w-full px-3 py-2 text-left text-sm text-ink hover:bg-surface-2"
+                onClick={() =>
+                  runHunt({ mode: "preferences", role: prefRole, location: prefLoc })
+                }
+              >
+                Preferences · {prefRole} / {prefLoc}
+              </button>
+              <div className="border-t border-border px-3 py-1 font-mono text-[10px] uppercase tracking-wider text-ink-muted">
+                Watchlist
+              </div>
+              {(watchCompanies.length ? watchCompanies : []).length === 0 ? (
+                <p className="px-3 py-2 text-xs text-ink-muted">No active companies</p>
+              ) : (
+                (watchCompanies.length ? watchCompanies : []).map((c) => (
+                  <button
+                    key={c.id}
+                    type="button"
+                    className="block w-full px-3 py-2 text-left text-sm text-ink hover:bg-surface-2"
+                    onClick={() =>
+                      runHunt({
+                        mode: "company",
+                        company: c.company,
+                        watchlist_id: c.id,
+                      })
+                    }
+                  >
+                    {c.company}
+                  </button>
+                ))
+              )}
+            </div>
+          )}
+        </div>
+
+        <p className="mt-2 font-mono text-[10px] text-ink-muted">
+          Tavily today: {quota?.daily_used ?? 0}/{quota?.daily_limit ?? 30}
+          {quota && !quota.allowed
+            ? ` · quota resets ${formatQuotaTime(quota.next_allowed_at)}`
+            : " · manual hunts allowed"}
+        </p>
+        {sourceStatus?.search.quota_table_error && (
+          <p className="mt-2 text-xs text-bad">
+            Quota table error: {sourceStatus.search.quota_table_error}. Run the
+            `api_quota` section of supabase/schema.sql in the Supabase SQL editor.
+          </p>
+        )}
+
+        {huntMsg && <p className="mt-2 font-mono text-sm text-accent">{huntMsg}</p>}
+
+        {(liveRun || huntLoading) && (
+          <div className="mt-3">
+            <p className="mb-1.5 font-mono text-[10px] uppercase tracking-wider text-ink-muted">
+              Live hunt log
+              {liveRun ? ` · ${liveRun.target}` : ""}
+            </p>
+            <HuntLog steps={liveRun?.steps ?? []} />
+          </div>
+        )}
+
+        {recentRuns.length > 0 && (
+          <div className="mt-4">
+            <p className="font-mono text-[10px] uppercase tracking-wider text-ink-muted">
+              Last 5 runs
+            </p>
+            <ul className="mt-1.5 space-y-1.5">
+              {recentRuns.map((r) => (
+                <li key={r.id} className="rounded-control border border-border bg-surface">
+                  <button
+                    type="button"
+                    className="flex w-full items-center justify-between gap-2 px-2.5 py-1.5 text-left text-xs text-ink"
+                    onClick={() =>
+                      setExpandedRun((id) => (id === r.id ? null : r.id))
+                    }
+                  >
+                    <span className="truncate">
+                      <span className="font-mono text-ink-muted">{r.kind}</span> · {r.target}
+                    </span>
+                    <span className="shrink-0 font-mono text-[10px] text-ink-muted">
+                      {r.status} · {r.jobs_inserted}/{r.jobs_found} ·{" "}
+                      {formatWhen(r.started_at)}
+                    </span>
+                  </button>
+                  {expandedRun === r.id && (
+                    <div className="border-t border-border p-2">
+                      <HuntLog steps={(r.steps as HuntStep[]) ?? []} />
+                    </div>
+                  )}
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+      </section>
+
+      {/* 2. Heartbeats — 2-up */}
+      <section className="mt-8">
+        <h2 className="font-display text-lg text-ink">Heartbeats</h2>
+        <div className="mt-3 grid gap-3 sm:grid-cols-2">
           <div className={cardClass}>
             <p className="font-display text-sm text-ink">Gmail</p>
             <p className="mt-1 font-mono text-[10px] uppercase tracking-wider text-ink-muted">
@@ -477,6 +595,7 @@ export default function SourcesPage() {
               </div>
             )}
           </div>
+
           <div className={cardClass}>
             <p className="font-display text-sm text-ink">Notion watchlist</p>
             <p className="mt-1 font-mono text-[10px] uppercase tracking-wider text-ink-muted">
@@ -541,166 +660,16 @@ export default function SourcesPage() {
               <p className="mt-1 text-xs text-good">{manualCompanyMsg}</p>
             )}
           </div>
-          <div className={cardClass}>
-            <p className="font-display text-sm text-ink">Hunter</p>
-            <p className="mt-1 font-mono text-[10px] uppercase tracking-wider text-ink-muted">
-              {sourceStatus?.search.configured
-                ? "ATS + Tavily ready"
-                : "ATS ready · add TAVILY_API_KEY for web"}
-            </p>
-            <p className="mt-1 text-xs text-ink-muted">
-              Jobs today: {sourceStatus?.search.jobs_ingested_today ?? 0}
-            </p>
-            <HeartbeatLine hb={sourceStatus?.search.heartbeat} fallbackNext="daily 03:00 UTC" />
-            {sourceStatus?.search.quota_table_error && (
-              <p className="mt-2 text-xs text-bad">
-                Quota table error: {sourceStatus.search.quota_table_error}. Run the
-                `api_quota` section of supabase/schema.sql in the Supabase SQL editor.
-              </p>
-            )}
-            <label className="mt-2 block font-mono text-[10px] uppercase tracking-wider text-ink">
-              Roles
-            </label>
-            <input
-              value={rolesText}
-              onChange={(e) => setRolesText(e.target.value)}
-              className="mt-1 w-full rounded-control border border-border bg-surface-2 px-2 py-1 text-xs text-ink"
-            />
-            <label className="mt-2 block font-mono text-[10px] uppercase tracking-wider text-ink">
-              Locations
-            </label>
-            <input
-              value={locationsText}
-              onChange={(e) => setLocationsText(e.target.value)}
-              className="mt-1 w-full rounded-control border border-border bg-surface-2 px-2 py-1 text-xs text-ink"
-            />
-            <button
-              type="button"
-              onClick={handleSavePreferences}
-              disabled={prefsSaving}
-              className="mt-2 text-xs font-medium text-accent hover:text-accent-hover disabled:opacity-50"
-            >
-              {prefsSaving ? "Saving…" : "Save preferences"}
-            </button>
-            {prefsMsg && <p className="mt-1 text-xs text-good">{prefsMsg}</p>}
-          </div>
         </div>
       </section>
 
+      {/* 3. Manual ingest */}
       <section className="mt-8 max-w-2xl">
-        <h2 className="font-display text-xl text-ink">Hunter</h2>
-        <p className="mt-1 text-sm text-ink-muted">
-          Autonomous job hunt: ATS probe first, then web search. Soft cap{" "}
-          {quota?.daily_limit ?? 30} Tavily calls/day (no manual lockout).
-        </p>
-
-        <div className="relative mt-3 inline-block">
-          <button
-            type="button"
-            onClick={() => setHuntOpen((o) => !o)}
-            disabled={huntLoading}
-            className="btn-press rounded-control bg-accent px-5 py-2.5 text-sm font-medium text-bg hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            {huntLoading ? "Hunting…" : "Hunt now ▾"}
-          </button>
-          {huntOpen && (
-            <div className="absolute left-0 z-20 mt-1 min-w-[240px] rounded-control border border-border bg-surface shadow-lg">
-              <button
-                type="button"
-                className="block w-full px-3 py-2 text-left text-sm text-ink hover:bg-surface-2"
-                onClick={() =>
-                  runHunt({ mode: "preferences", role: prefRole, location: prefLoc })
-                }
-              >
-                Preferences · {prefRole} / {prefLoc}
-              </button>
-              <div className="border-t border-border px-3 py-1 font-mono text-[10px] uppercase tracking-wider text-ink-muted">
-                Watchlist
-              </div>
-              {(watchCompanies.length ? watchCompanies : []).length === 0 ? (
-                <p className="px-3 py-2 text-xs text-ink-muted">No active companies</p>
-              ) : (
-                (watchCompanies.length ? watchCompanies : []).map((c) => (
-                  <button
-                    key={c.id}
-                    type="button"
-                    className="block w-full px-3 py-2 text-left text-sm text-ink hover:bg-surface-2"
-                    onClick={() =>
-                      runHunt({
-                        mode: "company",
-                        company: c.company,
-                        watchlist_id: c.id,
-                      })
-                    }
-                  >
-                    {c.company}
-                  </button>
-                ))
-              )}
-            </div>
-          )}
-        </div>
-
-        <p className="mt-2 font-mono text-[10px] text-ink-muted">
-          Tavily today: {quota?.daily_used ?? 0}/{quota?.daily_limit ?? 30}
-          {quota && !quota.allowed
-            ? ` · quota resets ${formatQuotaTime(quota.next_allowed_at)}`
-            : " · manual hunts allowed"}
-        </p>
-
-        {huntMsg && <p className="mt-2 font-mono text-sm text-accent">{huntMsg}</p>}
-
-        {(liveRun || huntLoading) && (
-          <div className="mt-4">
-            <p className="mb-2 font-mono text-[10px] uppercase tracking-wider text-ink-muted">
-              Live hunt log
-              {liveRun ? ` · ${liveRun.target}` : ""}
-            </p>
-            <HuntLog steps={liveRun?.steps ?? []} />
-          </div>
-        )}
-
-        {recentRuns.length > 0 && (
-          <div className="mt-6">
-            <p className="font-mono text-[10px] uppercase tracking-wider text-ink-muted">
-              Last 5 runs
-            </p>
-            <ul className="mt-2 space-y-2">
-              {recentRuns.map((r) => (
-                <li key={r.id} className="rounded-control border border-border bg-surface">
-                  <button
-                    type="button"
-                    className="flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-xs text-ink"
-                    onClick={() =>
-                      setExpandedRun((id) => (id === r.id ? null : r.id))
-                    }
-                  >
-                    <span className="truncate">
-                      <span className="font-mono text-ink-muted">{r.kind}</span> · {r.target}
-                    </span>
-                    <span className="shrink-0 font-mono text-[10px] text-ink-muted">
-                      {r.status} · {r.jobs_inserted}/{r.jobs_found} ·{" "}
-                      {formatWhen(r.started_at)}
-                    </span>
-                  </button>
-                  {expandedRun === r.id && (
-                    <div className="border-t border-border p-2">
-                      <HuntLog steps={(r.steps as HuntStep[]) ?? []} />
-                    </div>
-                  )}
-                </li>
-              ))}
-            </ul>
-          </div>
-        )}
-      </section>
-
-      <section className="mt-10 max-w-2xl">
-        <h2 className="font-display text-xl text-ink">Manual ingest</h2>
+        <h2 className="font-display text-lg text-ink">Manual ingest</h2>
         <p className="mt-1 text-sm text-ink-muted">
           Paste a placement email, JD text, or a public Google Doc / page URL.
         </p>
-        <div className="mt-4 flex gap-2">
+        <div className="mt-3 flex gap-2">
           {(["email", "jd", "url"] as IngestType[]).map((t) => (
             <button
               key={t}
@@ -717,7 +686,7 @@ export default function SourcesPage() {
           ))}
         </div>
         <textarea
-          rows={10}
+          rows={8}
           value={ingestContent}
           onChange={(e) => setIngestContent(e.target.value)}
           placeholder={
@@ -725,80 +694,127 @@ export default function SourcesPage() {
               ? "https://docs.google.com/document/d/..."
               : "Paste email body or job description..."
           }
-          className="mt-3 w-full resize-y rounded-control border border-border bg-surface px-4 py-3 text-sm text-ink placeholder:text-ink-muted focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent"
+          className="mt-3 w-full resize-y rounded-control border border-border bg-surface px-3 py-2.5 text-sm text-ink placeholder:text-ink-muted focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent"
         />
         <button
           type="button"
           onClick={handleIngest}
           disabled={ingestLoading || !ingestContent.trim()}
-          className="btn-press mt-4 rounded-control bg-accent px-5 py-2.5 text-sm font-medium text-bg hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-50"
+          className="btn-press mt-3 rounded-control bg-accent px-4 py-2 text-sm font-medium text-bg hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-50"
         >
           {ingestLoading ? "Ingesting & scoring…" : "Ingest"}
         </button>
-        {ingestMsg && <p className="mt-3 text-sm text-good">{ingestMsg}</p>}
+        {ingestMsg && <p className="mt-2 text-sm text-good">{ingestMsg}</p>}
       </section>
 
-      <hr className="my-12 max-w-2xl border-border" />
+      {/* 4. Settings — preferences + resume */}
+      <details className="mt-8 max-w-2xl rounded-card border border-border bg-surface">
+        <summary className="cursor-pointer px-3 py-2.5 font-display text-lg text-ink">
+          Settings
+        </summary>
+        <div className="space-y-8 border-t border-border px-3 py-4">
+          <div>
+            <h3 className="font-mono text-[11px] font-medium uppercase tracking-wider text-ink-muted">
+              Search preferences
+            </h3>
+            <p className="mt-1 text-xs text-ink-muted">
+              {sourceStatus?.search.configured
+                ? "ATS + Tavily ready"
+                : "ATS ready · add TAVILY_API_KEY for web"}
+              {" · "}
+              Jobs today: {sourceStatus?.search.jobs_ingested_today ?? 0}
+            </p>
+            <HeartbeatLine hb={sourceStatus?.search.heartbeat} fallbackNext="daily 03:00 UTC" />
+            <label className="mt-3 block font-mono text-[10px] uppercase tracking-wider text-ink">
+              Roles
+            </label>
+            <input
+              value={rolesText}
+              onChange={(e) => setRolesText(e.target.value)}
+              className="mt-1 w-full rounded-control border border-border bg-surface-2 px-2 py-1.5 text-sm text-ink"
+            />
+            <label className="mt-2 block font-mono text-[10px] uppercase tracking-wider text-ink">
+              Locations
+            </label>
+            <input
+              value={locationsText}
+              onChange={(e) => setLocationsText(e.target.value)}
+              className="mt-1 w-full rounded-control border border-border bg-surface-2 px-2 py-1.5 text-sm text-ink"
+            />
+            <button
+              type="button"
+              onClick={handleSavePreferences}
+              disabled={prefsSaving}
+              className="mt-2 text-sm font-medium text-accent hover:text-accent-hover disabled:opacity-50"
+            >
+              {prefsSaving ? "Saving…" : "Save preferences"}
+            </button>
+            {prefsMsg && <p className="mt-1 text-xs text-good">{prefsMsg}</p>}
+          </div>
 
-      <section className="max-w-2xl">
-        <h2 className="font-display text-xl text-ink">Resume profile</h2>
-        <p className="mt-1 text-sm text-ink-muted">
-          Paste once — every job evaluation uses this profile.
-        </p>
-        <label htmlFor="resume" className="mt-4 block font-mono text-[10px] uppercase tracking-wider text-ink">
-          Resume text
-        </label>
-        <textarea
-          id="resume"
-          rows={14}
-          value={resumeRaw}
-          onChange={(e) => setResumeRaw(e.target.value)}
-          placeholder="Paste your full resume here..."
-          className="mt-2 w-full resize-y rounded-control border border-border bg-surface px-4 py-3 text-sm text-ink placeholder:text-ink-muted focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent"
-        />
-        <button
-          type="button"
-          onClick={handleParse}
-          disabled={loading || !resumeRaw.trim()}
-          className="btn-press mt-4 rounded-control bg-accent px-5 py-2.5 text-sm font-medium text-bg hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-50"
-        >
-          {loading ? "Parsing…" : "Parse & save"}
-        </button>
-      </section>
+          <div>
+            <h3 className="font-mono text-[11px] font-medium uppercase tracking-wider text-ink-muted">
+              Resume profile
+            </h3>
+            <p className="mt-1 text-sm text-ink-muted">
+              Paste once — every job evaluation uses this profile.
+            </p>
+            <label htmlFor="resume" className="mt-3 block font-mono text-[10px] uppercase tracking-wider text-ink">
+              Resume text
+            </label>
+            <textarea
+              id="resume"
+              rows={12}
+              value={resumeRaw}
+              onChange={(e) => setResumeRaw(e.target.value)}
+              placeholder="Paste your full resume here..."
+              className="mt-1.5 w-full resize-y rounded-control border border-border bg-surface-2 px-3 py-2.5 text-sm text-ink placeholder:text-ink-muted focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent"
+            />
+            <button
+              type="button"
+              onClick={handleParse}
+              disabled={loading || !resumeRaw.trim()}
+              className="btn-press mt-3 rounded-control bg-accent px-4 py-2 text-sm font-medium text-bg hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              {loading ? "Parsing…" : "Parse & save"}
+            </button>
+
+            {parsed && (
+              <div className="mt-6">
+                <h4 className="font-display text-lg text-ink">{parsed.name}</h4>
+                <p className="mt-3 font-mono text-[10px] uppercase tracking-wider text-ink">Skills</p>
+                <p className="mt-1 text-sm text-ink-muted">{parsed.skills.join(" · ")}</p>
+                <p className="mt-3 font-mono text-[10px] uppercase tracking-wider text-ink">Education</p>
+                <ul className="mt-1 space-y-1 text-sm text-ink-muted">
+                  {parsed.education.map((e) => (
+                    <li key={`${e.institute}-${e.degree}`}>
+                      <span className="mr-1.5 text-accent">▸</span>
+                      {e.degree}, {e.institute}
+                      {e.cgpa ? ` — CGPA ${e.cgpa}` : ""}
+                    </li>
+                  ))}
+                </ul>
+                {parsed.projects.length > 0 && (
+                  <>
+                    <p className="mt-3 font-mono text-[10px] uppercase tracking-wider text-ink">
+                      Projects
+                    </p>
+                    <ul className="mt-1 space-y-2 text-sm text-ink-muted">
+                      {parsed.projects.map((p) => (
+                        <li key={p.name}>
+                          <span className="font-medium text-ink">{p.name}</span> — {p.summary}
+                        </li>
+                      ))}
+                    </ul>
+                  </>
+                )}
+              </div>
+            )}
+          </div>
+        </div>
+      </details>
 
       {error && <p className="mt-4 text-sm text-bad">{error}</p>}
-
-      {parsed && (
-        <div className="mt-10 max-w-2xl">
-          <h2 className="font-display text-xl text-ink">{parsed.name}</h2>
-          <p className="mt-4 font-mono text-[10px] uppercase tracking-wider text-ink">Skills</p>
-          <p className="mt-1 text-sm text-ink-muted">{parsed.skills.join(" · ")}</p>
-          <p className="mt-4 font-mono text-[10px] uppercase tracking-wider text-ink">Education</p>
-          <ul className="mt-1 space-y-1 text-sm text-ink-muted">
-            {parsed.education.map((e) => (
-              <li key={`${e.institute}-${e.degree}`}>
-                <span className="mr-1.5 text-accent">▸</span>
-                {e.degree}, {e.institute}
-                {e.cgpa ? ` — CGPA ${e.cgpa}` : ""}
-              </li>
-            ))}
-          </ul>
-          {parsed.projects.length > 0 && (
-            <>
-              <p className="mt-4 font-mono text-[10px] uppercase tracking-wider text-ink">
-                Projects
-              </p>
-              <ul className="mt-1 space-y-2 text-sm text-ink-muted">
-                {parsed.projects.map((p) => (
-                  <li key={p.name}>
-                    <span className="font-medium text-ink">{p.name}</span> — {p.summary}
-                  </li>
-                ))}
-              </ul>
-            </>
-          )}
-        </div>
-      )}
     </div>
   );
 }

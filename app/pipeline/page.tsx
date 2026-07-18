@@ -1,7 +1,11 @@
 import { unstable_noStore as noStore } from "next/cache";
 import { KanbanBoard } from "@/components/KanbanBoard";
+import { PageShell } from "@/components/PageShell";
 import { StatsStrip, type PipelineStats } from "@/components/StatsStrip";
+import { TodayStrip } from "@/components/TodayStrip";
+import { UpNextRail } from "@/components/UpNextRail";
 import { getSupabase } from "@/lib/supabase";
+import { loadTodayData } from "@/lib/today";
 import type { Job } from "@/lib/types";
 import type { Metadata } from "next";
 
@@ -55,31 +59,46 @@ async function loadPipelineData() {
 }
 
 export default async function PipelinePage() {
-  const { jobs, stats } = await loadPipelineData();
+  const [{ jobs, stats }, today] = await Promise.all([
+    loadPipelineData(),
+    loadTodayData().catch(() => ({
+      nextInterview: null,
+      deadlinesSoon: 0,
+      toReview: 0,
+      lastHunt: null,
+    })),
+  ]);
 
   return (
-    <div className="px-4 py-8 sm:px-10 sm:py-12">
-      <h1 className="font-display text-2xl text-ink sm:text-3xl">Pipeline</h1>
-      <p className="mt-2 text-ink-muted">
+    <PageShell dense>
+      <TodayStrip data={today} />
+
+      <h1 className="font-display text-xl text-ink sm:text-2xl">Pipeline</h1>
+      <p className="mt-1 text-sm text-ink-muted">
         Track approved jobs through applied, interview, and offer stages.
       </p>
 
-      <div className="mt-8">
+      <div className="mt-4">
         <StatsStrip stats={stats} />
       </div>
 
       {jobs.length === 0 ? (
-        <div className="mt-8 px-1 py-10">
+        <div className="mt-6 px-1 py-8">
           <p className="font-mono text-sm uppercase tracking-wider text-ink">
             No jobs in pipeline
           </p>
-          <p className="mt-2 text-sm text-ink-muted">
+          <p className="mt-1.5 text-sm text-ink-muted">
             Approve opportunities from Review to land them here.
           </p>
         </div>
       ) : (
-        <KanbanBoard initialJobs={jobs} />
+        <div className="mt-4 flex gap-3">
+          <div className="min-w-0 flex-1">
+            <KanbanBoard initialJobs={jobs} />
+          </div>
+          <UpNextRail jobs={jobs} />
+        </div>
       )}
-    </div>
+    </PageShell>
   );
 }

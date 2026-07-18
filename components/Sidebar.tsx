@@ -7,7 +7,7 @@ import { useCallback, useEffect, useState } from "react";
 const links = [
   { href: "/review", label: "Review", icon: "◎" },
   { href: "/pipeline", label: "Pipeline", icon: "▦" },
-  { href: "/sources", label: "Sources", icon: "⚙" },
+  { href: "/sources", label: "Activity & Sources", icon: "⚙" },
 ];
 
 export function Sidebar() {
@@ -58,20 +58,20 @@ export function Sidebar() {
             <Link
               key={link.href}
               href={link.href}
-              className={`flex items-center justify-between border-l-2 px-3 py-2.5 text-sm transition-colors ${
+              className={`flex items-center justify-between border-l-2 px-2.5 py-2 text-sm transition-colors ${
                 active
                   ? "border-accent bg-chip font-medium text-accent"
                   : "border-transparent text-ink-muted hover:bg-surface hover:text-ink"
               }`}
             >
-              <span className="flex items-center gap-2">
+              <span className="flex min-w-0 items-center gap-2">
                 <span className="font-mono text-xs opacity-70" aria-hidden>
                   {link.icon}
                 </span>
-                {link.label}
+                <span className="truncate">{link.label}</span>
               </span>
               {link.href === "/review" && pending > 0 && (
-                <span className="rounded-control bg-accent px-1.5 py-0.5 font-mono text-[10px] font-medium text-bg">
+                <span className="ml-1 shrink-0 rounded-control bg-accent px-1.5 py-0.5 font-mono text-[10px] font-medium text-bg">
                   {pending}
                 </span>
               )}

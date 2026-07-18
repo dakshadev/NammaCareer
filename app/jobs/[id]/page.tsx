@@ -49,12 +49,14 @@ export default async function JobDetailPage({
   if (faError) throw faError;
 
   return (
-    <div className="px-4 py-8 sm:px-10 sm:py-12">
+    <div className="px-4 py-6 sm:px-8 sm:py-8">
+      <div className="mx-auto w-full max-w-[1400px]">
       <JobTabs
         job={job as Job}
         formAnswers={(formAnswers ?? []) as FormAnswersRow[]}
         visionSupported={isVisionSupported()}
       />
+      </div>
     </div>
   );
 }
